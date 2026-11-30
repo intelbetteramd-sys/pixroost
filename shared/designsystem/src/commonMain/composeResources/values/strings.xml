@@ -1,0 +1,11 @@
+<resources>
+    <string name="library_filter_all">All</string>
+    <string name="library_filter_all_places">All places</string>
+    <string name="library_filter_place">Where stored</string>
+    <string name="library_filter_place_selected">Where stored: %1$s</string>
+    <string name="library_filter_menu_expanded">Expanded</string>
+    <string name="library_filter_menu_collapsed">Collapsed</string>
+    <string name="library_filter_not_on_computer">Not on PC</string>
+    <string name="library_filter_cloud_only">Cloud only</string>
+    <string name="library_filter_videos">Videos</string>
+</resources>

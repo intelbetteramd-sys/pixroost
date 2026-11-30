@@ -1,0 +1,11 @@
+<resources>
+    <string name="library_filter_all">Все</string>
+    <string name="library_filter_all_places">Все места</string>
+    <string name="library_filter_place">Где лежит</string>
+    <string name="library_filter_place_selected">Где лежит: %1$s</string>
+    <string name="library_filter_menu_expanded">Развёрнуто</string>
+    <string name="library_filter_menu_collapsed">Свёрнуто</string>
+    <string name="library_filter_not_on_computer">Нет на ПК</string>
+    <string name="library_filter_cloud_only">Только в облаках</string>
+    <string name="library_filter_videos">Видео</string>
+</resources>
