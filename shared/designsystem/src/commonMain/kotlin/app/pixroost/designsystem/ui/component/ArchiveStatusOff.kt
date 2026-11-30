@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
@@ -23,11 +22,7 @@ internal fun ArchiveStatusOff(state: ArchiveStatusState.Off, onEnableArchive: ()
         if (availableWidth >= textWidth + actionWidth + gap) {
             Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
                 ArchiveStatusOffLabel(state, Modifier.weight(1f))
-                TonalButton(
-                    state.enableLabel,
-                    onEnableArchive,
-                    Modifier.widthIn(max = availableWidth - textWidth - gap),
-                )
+                TonalButton(state.enableLabel, onEnableArchive)
             }
         } else {
             Column(verticalArrangement = Arrangement.spacedBy(PixroostSpacing.space8)) {

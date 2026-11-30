@@ -78,6 +78,26 @@ class ArchiveStatusTest {
     }
 
     @Test
+    fun `a narrow mobile status keeps the enable word whole at normal text size`() = runDesktopComposeUiTest {
+        val label = "Включить"
+        setContent {
+            PixroostTheme(formFactor = PixroostFormFactor.Mobile) {
+                ArchiveStatus(
+                    ArchiveStatusState.Off("Автоархив выключен", "20 412 фото ещё не на ПК «Дом»", label),
+                    {},
+                    {},
+                    Modifier.width(328.dp),
+                )
+            }
+        }
+        val layouts = mutableListOf<TextLayoutResult>()
+        onNodeWithText(label, useUnmergedTree = true)
+            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+        assertEquals(1, layouts.single().lineCount)
+        assertEquals(label.length, layouts.single().getLineEnd(0))
+    }
+
+    @Test
     fun `off status retains full text at 200 percent in a phone width`() = runDesktopComposeUiTest {
         val title = "Автоархив выключен"
         val description = "20 412 фото ещё не на ПК «Дом»"
