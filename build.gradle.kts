@@ -49,5 +49,6 @@ detekt {
 
 // One coverage report for all shared modules: ./gradlew koverHtmlReport
 dependencies {
-    subprojects.filter { it.path.startsWith(":shared:") }.forEach { kover(project(it.path)) }
+    // Nested module groups such as :shared:sources have no build script or coverage variant.
+    subprojects.filter { it.path.startsWith(":shared:") && it.buildFile.isFile }.forEach { kover(project(it.path)) }
 }

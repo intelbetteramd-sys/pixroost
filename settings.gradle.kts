@@ -86,4 +86,6 @@ include(
     ":shared:core",
     ":shared:database",
     ":shared:designsystem",
+    ":shared:sources:api",
+    ":shared:sources:testing",
 )

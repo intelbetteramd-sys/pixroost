@@ -3,6 +3,8 @@
 Каркас создан в шаге 1.1: `apps/android`, `apps/desktop`, `shared/core`, `shared/designsystem` и `build-logic`.
 iOS-оболочка — в шаге A.2: `apps/ios` и `apps/ios-framework`.
 В Фазе 3 добавлены `shared/app` (Koin и Navigation 3) и `shared/database` (Room 3, схема v1 и DAO).
+Шаг 3.6 добавляет `shared/sources/api` (общий контракт чтения) и `shared/sources/testing` (фейк для тестов),
+см. [контракт источников](media-sources.md). Коннекторы и подключение источников к DI ещё впереди.
 Android и desktop уже используют `PixroostTheme`, но разделы пока показывают заглушки.
 База данных ещё не подключена к `allModules`: платформенные билдеры и тесты реализованы отдельно.
 Остальные модули ниже — целевая структура, они появляются по [плану](../development-plan.md).
@@ -32,6 +34,7 @@ pixroost/
 │   ├── archive/                 # правила раскладки, приём файлов (desktop)
 │   ├── sources/
 │   │   ├── api/                 # интерфейс MediaSource, общие модели
+│   │   ├── testing/             # фейк в памяти, только для тестовых зависимостей
 │   │   ├── gallery/             # PhotoKit / MediaStore
 │   │   ├── yandex/
 │   │   ├── dropbox/
