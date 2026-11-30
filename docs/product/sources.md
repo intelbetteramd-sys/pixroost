@@ -292,21 +292,30 @@
 
 ## Интерфейс коннектора
 
-Все источники реализуют один контракт (подробнее — в [архитектуре](../architecture/overview.md)):
+Общий контракт чтения реализован в `:shared:sources:api` (шаг 3.6).
+Он не зависит от Android, файловой системы ОС или Room; модель — в `app.pixroost.sources.api.domain.model`.
+Подробности синхронизации и владения ресурсами — в [контракте источников](../tech/media-sources.md).
 
 ```kotlin
 interface MediaSource {
+    val id: Long
     val kind: SourceKind
-    val capabilities: Set<Capability>   // READ, THUMBNAILS, DELTA, QUOTA, HASH_MD5, HASH_SHA256, TRASH, RESTORE
+    val capabilities: Set<Capability>   // READ, THUMBNAILS, DELTA, QUOTA, HASH_MD5, HASH_SHA256
 
-    fun changes(cursor: SyncCursor?): Flow<ChangeBatch>      // инкрементальная синхронизация
-    suspend fun quota(): Quota?
-    suspend fun thumbnail(ref: RemoteRef, sizePx: Int): ByteArray
-    suspend fun open(ref: RemoteRef): RawSource               // поток оригинала
-    suspend fun trash(refs: List<RemoteRef>): TrashResult
-    suspend fun restore(refs: List<TrashedRef>): RestoreResult // «Восстановить» из корзины, если есть RESTORE
+    fun changes(cursor: SyncCursor? = null): Flow<AppResult<ChangeBatch>>
+    suspend fun quota(): AppResult<SourceQuota?>
+    suspend fun thumbnail(ref: RemoteRef, sizePx: Int): AppResult<ByteArray>
+    suspend fun open(ref: RemoteRef): AppResult<RawSource>
 }
 ```
+
+`RemoteRef` и `SyncCursor` привязаны к одному подключённому источнику. Полный проход (`FULL`) и дельта (`DELTA`)
+различаются явно; неполный или отменённый проход не доказывает, что неувиденные файлы исчезли.
+Хэши провайдера остаются метаданными и сами по себе не подтверждают безопасную копию.
+
+Удаление и восстановление из прежнего эскиза интерфейса появятся в фазе уборки, вместе с
+`CleanupSafetyPolicy`, проверкой ревизий и журналом. Флаги возможностей не дают права удалять файлы;
+в контракте шага 3.6 нет методов `trash` и `restore`.
 
 ## Что нужно зарегистрировать до релиза
 

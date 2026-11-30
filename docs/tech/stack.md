@@ -30,7 +30,7 @@
 | Видео | Media3 ExoPlayer (Android), AVPlayer (iOS), VLCJ (desktop) — ⚠️ спайк | — |
 | Криптография | cryptography-kotlin (JDK, Apple, OpenSSL-провайдеры) | libsodium-kmp |
 | TLS-сертификат ПК | самоподписанный ECDSA P-256, BouncyCastle (`bcpkix`) на JVM: в JDK нет API для создания сертификатов; телефон пиннит отпечаток (спайк S-03) | — |
-| Работа с файлами | kotlinx-io | Okio |
+| Работа с файлами | kotlinx-io 0.9.3 (потоковый контракт источников) | Okio |
 | Логи | Kermit 2.2: только системный журнал, без удалённых писателей (правило приватности); минимальная важность задаётся при старте | — |
 | QR: генерация | qrcode-kotlin | ZXing |
 | QR: сканирование | CameraX + ZXing (Android), AVFoundation / VisionKit (iOS) | ML Kit — не берём: проприетарный, мешает F-Droid |
