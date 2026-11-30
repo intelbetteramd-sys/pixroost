@@ -10,6 +10,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -95,6 +96,25 @@ class ArchiveStatusTest {
             .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
         assertEquals(1, layouts.single().lineCount)
         assertEquals(label.length, layouts.single().getLineEnd(0))
+    }
+
+    @Test
+    fun `a long localized action moves below the status instead of taking its width`() = runDesktopComposeUiTest {
+        val title = "Автоархив выключен"
+        val description = "Фото ещё не на ПК «Дом»"
+        val label = "Включить автоматическое архивирование"
+        setContent {
+            PixroostTheme(formFactor = PixroostFormFactor.Mobile) {
+                ArchiveStatus(ArchiveStatusState.Off(title, description, label), {}, {}, Modifier.width(328.dp))
+            }
+        }
+        val descriptionBounds = onNodeWithText(description).getUnclippedBoundsInRoot()
+        val actionBounds = onNodeWithText(label).getUnclippedBoundsInRoot()
+        assertTrue(actionBounds.top >= descriptionBounds.bottom)
+        val layouts = mutableListOf<TextLayoutResult>()
+        onNodeWithText(title, useUnmergedTree = true)
+            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+        assertFalse(layouts.single().hasVisualOverflow)
     }
 
     @Test

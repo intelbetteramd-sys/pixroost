@@ -37,6 +37,7 @@ internal fun LibrarySourceMenu(
     LaunchedEffect(available) { if (!available) expanded = false }
     val activeSource = sources.firstOrNull { it.id == (selected as? LibraryFilter.AtSource)?.sourceId }
     val label = activeSource?.name ?: stringResource(Res.string.library_filter_place)
+    val arrowColor = librarySourceArrowColor(activeSource != null)
     val description = if (activeSource == null) {
         label
     } else {
@@ -56,7 +57,7 @@ internal fun LibrarySourceMenu(
                 stateDescription = menuState
             },
             trailingIcon = {
-                SourceMarkIcon(LibraryFilterConstants.DOWN_PATH, PixroostTokens.colors.textSecondary, false)
+                SourceMarkIcon(LibraryFilterConstants.DOWN_PATH, arrowColor, false)
             },
         )
         DropdownMenu(

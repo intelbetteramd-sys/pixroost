@@ -17,7 +17,7 @@ internal fun ArchiveStatusOff(state: ArchiveStatusState.Off, onEnableArchive: ()
         val availableWidth = maxWidth
         val scale = LocalDensity.current.fontScale
         val textWidth = ArchiveStatusConstants.MIN_TEXT_WIDTH * scale
-        val actionWidth = ArchiveStatusConstants.MIN_ACTION_WIDTH * scale
+        val actionWidth = archiveActionWidth(state.enableLabel)
         val gap = PixroostSpacing.space12
         if (availableWidth >= textWidth + actionWidth + gap) {
             Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
