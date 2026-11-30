@@ -17,6 +17,7 @@ import app.pixroost.designsystem.theme.PixroostFormFactor
 import app.pixroost.designsystem.theme.PixroostTheme
 import app.pixroost.designsystem.theme.PixroostTokens
 import io.github.takahirom.roborazzi.captureRoboImage
+import java.util.Locale
 
 /**
  * Draws [content] in the theme and compares it with (or records) the golden image `<name>.png`.
@@ -29,28 +30,35 @@ internal fun captureCatalog(
     darkTheme: Boolean,
     formFactor: PixroostFormFactor,
     fontScale: Float = ScreenshotConstants.FONT_SCALE_NORMAL,
+    locale: Locale = Locale.ENGLISH,
     content: @Composable () -> Unit,
 ) {
     val width = when (formFactor) {
         PixroostFormFactor.Mobile -> ScreenshotConstants.PHONE_WIDTH
         PixroostFormFactor.Desktop -> ScreenshotConstants.DESKTOP_WIDTH
     }
-    runDesktopComposeUiTest(width = width, height = ScreenshotConstants.WINDOW_HEIGHT) {
-        setContent {
-            // The desktop has no system text scale, so the 200% case sets it by hand.
-            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale)) {
-                PixroostTheme(darkTheme = darkTheme, formFactor = formFactor) {
-                    Box(
-                        Modifier
-                            .testTag(ScreenshotConstants.ROOT_TAG)
-                            .width(width.dp)
-                            .background(PixroostTokens.colors.background),
-                    ) {
-                        content()
+    val originalLocale = Locale.getDefault()
+    Locale.setDefault(locale)
+    try {
+        runDesktopComposeUiTest(width = width, height = ScreenshotConstants.WINDOW_HEIGHT) {
+            setContent {
+                // The desktop has no system text scale, so the 200% case sets it by hand.
+                CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale)) {
+                    PixroostTheme(darkTheme = darkTheme, formFactor = formFactor) {
+                        Box(
+                            Modifier
+                                .testTag(ScreenshotConstants.ROOT_TAG)
+                                .width(width.dp)
+                                .background(PixroostTokens.colors.background),
+                        ) {
+                            content()
+                        }
                     }
                 }
             }
+            onNodeWithTag(ScreenshotConstants.ROOT_TAG).captureRoboImage("${ScreenshotConstants.GOLDEN_DIR}/$name.png")
         }
-        onNodeWithTag(ScreenshotConstants.ROOT_TAG).captureRoboImage("${ScreenshotConstants.GOLDEN_DIR}/$name.png")
+    } finally {
+        Locale.setDefault(originalLocale)
     }
 }
