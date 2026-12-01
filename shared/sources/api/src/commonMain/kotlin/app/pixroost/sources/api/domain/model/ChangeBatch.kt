@@ -4,6 +4,7 @@ package app.pixroost.sources.api.domain.model
  * One ordered page of a finite synchronization cycle. Commit its cursor only with its data.
  * Only the final successful page has [isComplete]. A failed or cancelled FULL scan cannot establish absence.
  * FULL pages carry an inventory, not removals; DELTA removals only update the index, never delete user files.
+ * ACCESSIBLE_ONLY cannot establish absence even when the visible inventory is complete.
  */
 class ChangeBatch(
     val sourceId: Long,
@@ -12,6 +13,7 @@ class ChangeBatch(
     removed: List<RemoteRef>,
     val nextCursor: SyncCursor?,
     val isComplete: Boolean,
+    val coverage: InventoryCoverage = InventoryCoverage.COMPLETE,
 ) {
     val upserts: List<SourceMedia> = SourceSnapshotList(upserts)
     val removed: List<RemoteRef> = SourceSnapshotList(removed)
@@ -23,6 +25,9 @@ class ChangeBatch(
         require(nextCursor == null || nextCursor.sourceId == sourceId) { "Cursor must belong to the batch source" }
         require(isComplete || nextCursor != null) { "An intermediate page needs a resume cursor" }
         require(mode != SyncMode.FULL || this.removed.isEmpty()) { "A full inventory cannot imply removals" }
+        require(coverage != InventoryCoverage.ACCESSIBLE_ONLY || this.removed.isEmpty()) {
+            "A limited inventory cannot imply removals"
+        }
     }
 
     fun copy(
@@ -32,13 +37,15 @@ class ChangeBatch(
         removed: List<RemoteRef> = this.removed,
         nextCursor: SyncCursor? = this.nextCursor,
         isComplete: Boolean = this.isComplete,
-    ): ChangeBatch = ChangeBatch(sourceId, mode, upserts, removed, nextCursor, isComplete)
+        coverage: InventoryCoverage = this.coverage,
+    ): ChangeBatch = ChangeBatch(sourceId, mode, upserts, removed, nextCursor, isComplete, coverage)
 
     override fun equals(other: Any?): Boolean = other is ChangeBatch &&
         sourceId == other.sourceId && mode == other.mode && upserts == other.upserts &&
-        removed == other.removed && nextCursor == other.nextCursor && isComplete == other.isComplete
+        removed == other.removed && nextCursor == other.nextCursor && isComplete == other.isComplete &&
+        coverage == other.coverage
 
-    override fun hashCode(): Int = listOf(sourceId, mode, upserts, removed, nextCursor, isComplete).hashCode()
+    override fun hashCode(): Int = listOf(sourceId, mode, upserts, removed, nextCursor, isComplete, coverage).hashCode()
 
     override fun toString(): String = "ChangeBatch(sourceId=$sourceId, mode=$mode, isComplete=$isComplete)"
 }
