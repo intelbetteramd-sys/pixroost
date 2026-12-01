@@ -1,6 +1,7 @@
 package app.pixroost.sources.api.domain
 
 import app.pixroost.sources.api.domain.model.ChangeBatch
+import app.pixroost.sources.api.domain.model.InventoryCoverage
 import app.pixroost.sources.api.domain.model.MediaType
 import app.pixroost.sources.api.domain.model.RemoteRef
 import app.pixroost.sources.api.domain.model.SourceMedia
@@ -12,6 +13,23 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 
 class SourceBatchTest {
+    @Test
+    fun `limited inventory preserves coverage when copied and cannot encode removals`() {
+        val batch = ChangeBatch(
+            1,
+            SyncMode.FULL,
+            emptyList(),
+            emptyList(),
+            null,
+            true,
+            coverage = InventoryCoverage.ACCESSIBLE_ONLY,
+        )
+        assertEquals(InventoryCoverage.ACCESSIBLE_ONLY, batch.copy().coverage)
+        assertFailsWith<IllegalArgumentException> {
+            batch.copy(mode = SyncMode.DELTA, removed = listOf(RemoteRef(1, "hidden")))
+        }
+    }
+
     @Test
     fun `changing constructor lists cannot invalidate a published batch`() {
         val media = SourceMedia(RemoteRef(1, "first"), MediaType.PHOTO)
