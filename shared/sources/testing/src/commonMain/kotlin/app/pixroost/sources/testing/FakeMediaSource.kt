@@ -56,7 +56,7 @@ class FakeMediaSource(
 
     private val scans = seed.scans.mapValues { (cursor, pages) ->
         require(cursor == null || cursor.sourceId == id) { "Script cursor must belong to the source" }
-        pages.map { result -> result.map { batch -> validateAndCopyBatch(cursor, batch) } }
+        copyScript(cursor, pages)
     }
     private val originals = copyBytes(seed.originals)
     private val thumbnails = copyBytes(seed.thumbnails)
@@ -67,7 +67,13 @@ class FakeMediaSource(
         context.ensureActive()
         val pages = scans[cursor]
         if (pages == null) {
-            emit(AppResult.Failure(InvalidCursorError()))
+            emit(
+                if (cursor == null) {
+                    AppResult.Success(ChangeBatch(id, SyncMode.FULL, emptyList(), emptyList(), null, true))
+                } else {
+                    AppResult.Failure(InvalidCursorError())
+                },
+            )
             return@flow
         }
 
@@ -80,6 +86,21 @@ class FakeMediaSource(
             }
             if (isTerminal) break
         }
+    }
+
+    private fun copyScript(cursor: SyncCursor?, pages: List<AppResult<ChangeBatch>>): List<AppResult<ChangeBatch>> {
+        val script = mutableListOf<AppResult<ChangeBatch>>()
+        var mode: SyncMode? = null
+        for (page in pages) {
+            val copied = page.map { batch ->
+                require(mode == null || batch.mode == mode) { "A scan must keep the same synchronization mode" }
+                mode = batch.mode
+                validateAndCopyBatch(cursor, batch)
+            }
+            script.add(copied)
+            if (copied is AppResult.Failure || (copied is AppResult.Success && copied.value.isComplete)) break
+        }
+        return script
     }
 
     override suspend fun quota(): AppResult<SourceQuota?> {

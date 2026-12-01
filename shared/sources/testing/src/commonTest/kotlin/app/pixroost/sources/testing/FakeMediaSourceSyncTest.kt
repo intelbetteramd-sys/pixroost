@@ -24,6 +24,47 @@ import kotlin.test.assertTrue
 
 class FakeMediaSourceSyncTest {
     @Test
+    fun `an unconfigured fake starts with a complete empty inventory`() = runTest {
+        val source = FakeMediaSource(1, SourceKind.LOCAL_FOLDER)
+        val batch = SourceFixtures.value(source.changes().toList().single())
+
+        assertEquals(SyncMode.FULL, batch.mode)
+        assertTrue(batch.isComplete)
+        assertTrue(batch.upserts.isEmpty())
+        assertTrue(batch.removed.isEmpty())
+    }
+
+    @Test
+    fun `a resumed script cannot switch synchronization mode before completion`() {
+        val first = SourceFixtures.fullPage(complete = false)
+        val last = SourceFixtures.fullPage(complete = true).copy(mode = SyncMode.DELTA)
+        assertFailsWith<IllegalArgumentException> {
+            FakeMediaSource(
+                1,
+                SourceKind.LOCAL_FOLDER,
+                setOf(Capability.READ, Capability.DELTA),
+                FakeMediaSource.Seed(
+                    scans = mapOf(
+                        SourceFixtures.PAGE_CURSOR to listOf(AppResult.Success(first), AppResult.Success(last)),
+                    ),
+                ),
+            )
+        }
+    }
+
+    @Test
+    fun `a mode change beyond completion or failure is unreachable and ignored`() = runTest {
+        val last = SourceFixtures.fullPage(complete = true)
+        val unreachable = last.copy(mode = SyncMode.DELTA)
+        assertEquals(
+            listOf(AppResult.Success(last)),
+            sourceWith(listOf(AppResult.Success(last), AppResult.Success(unreachable))).changes().toList(),
+        )
+        val failure = AppResult.Failure(NetworkError())
+        assertEquals(listOf(failure), sourceWith(listOf(failure, AppResult.Success(unreachable))).changes().toList())
+    }
+
+    @Test
     fun `full scan has ordered pages and resumption reads only its remaining page`() = runTest {
         val first = SourceFixtures.fullPage(complete = false)
         val last = SourceFixtures.fullPage(complete = true)
