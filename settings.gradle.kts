@@ -88,5 +88,6 @@ include(
     ":shared:designsystem",
     ":shared:sources:api",
     ":shared:sources:gallery",
+    ":shared:sources:folder",
     ":shared:sources:testing",
 )

@@ -6,7 +6,8 @@ iOS-оболочка — в шаге A.2: `apps/ios` и `apps/ios-framework`.
 Шаг 3.6 добавляет `shared/sources/api` (общий контракт чтения) и `shared/sources/testing` (фейк для тестов),
 см. [контракт источников](media-sources.md). Шаг 3.7 добавляет `shared/sources/gallery` —
 [галерею Android](android-gallery.md) с общим алгоритмом синхронизации и адаптером MediaStore.
-Подключение источников к DI ещё впереди.
+Шаг 3.8 добавляет `shared/sources/folder` — [папки на ПК](folder-source.md), файловый адаптер и наблюдатель
+в `desktopMain`. Подключение источников к DI ещё впереди.
 Android и desktop уже используют `PixroostTheme`, но разделы пока показывают заглушки.
 База данных ещё не подключена к `allModules`: платформенные билдеры и тесты реализованы отдельно.
 Остальные модули ниже — целевая структура, они появляются по [плану](../development-plan.md).

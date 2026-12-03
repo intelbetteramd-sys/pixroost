@@ -1,0 +1,122 @@
+package app.pixroost.sources.folder.data
+
+import app.pixroost.sources.api.domain.model.InventoryCoverage
+import app.pixroost.sources.api.domain.model.RemoteRef
+import kotlinx.coroutines.test.runTest
+import java.nio.file.FileSystemException
+import java.nio.file.Files
+import java.nio.file.NoSuchFileException
+import java.nio.file.Path
+import java.util.concurrent.TimeUnit
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertNotEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
+
+class NioFolderFilesLinksTest {
+    @Test
+    fun `hard links keep separate paths and share the same file identity`() = runTest {
+        FolderFixture().use { fixture ->
+            val original = fixture.write("original.jpg", "abc")
+            val alias = fixture.root.resolve("alias.jpg")
+            if (!tryLink { Files.createLink(alias, original) }) return@runTest
+            fixture.write("copy.jpg", "abc")
+
+            val items = NioFolderFiles(1, fixture.root).scan().items.associateBy { it.ref.key }
+            val originalItem = items.getValue("original.jpg")
+            val aliasItem = items.getValue("alias.jpg")
+            val copy = items.getValue("copy.jpg")
+            assertEquals(assertNotNull(originalItem.fileId), aliasItem.fileId)
+            assertEquals(originalItem.ref.revision, aliasItem.ref.revision)
+            assertNotEquals(originalItem.ref.revision, copy.ref.revision)
+        }
+    }
+
+    @Test
+    fun `replacing the configured directory changes the root identity`() = runTest {
+        FolderFixture().use { fixture ->
+            val files = NioFolderFiles(1, fixture.root)
+            val before = assertNotNull(files.scan().rootIdentity)
+            Files.move(fixture.root, fixture.outside.resolve("old-root"))
+            Files.createDirectory(fixture.root)
+
+            assertNotEquals(before, assertNotNull(files.scan().rootIdentity))
+        }
+    }
+
+    @Test
+    fun `scan and open reject links to files directories and configured ancestors`() = runTest {
+        FolderFixture().use { fixture ->
+            val outsideImage = Files.writeString(fixture.outside.resolve("private.jpg"), "private")
+            val fileLink = fixture.root.resolve("link.jpg")
+            if (!tryLink { Files.createSymbolicLink(fileLink, outsideImage) }) return@runTest
+            val directoryLink = Files.createSymbolicLink(fixture.root.resolve("linked-dir"), fixture.outside)
+            Files.createDirectory(fixture.outside.resolve("nested"))
+
+            assertLinksAreExcluded(fixture, directoryLink)
+            assertEquals(InventoryCoverage.COMPLETE, NioFolderFiles(1, fixture.root).scan().coverage)
+            assertFailsWith<NoSuchFileException> {
+                NioFolderFiles(1, fixture.root).open(RemoteRef(1, fileLink.fileName.toString()))
+            }
+        }
+    }
+
+    @Test
+    fun `Windows junctions are excluded and prevent confirming absence`() = runTest {
+        if (!System.getProperty("os.name").startsWith("Windows", ignoreCase = true)) return@runTest
+        FolderFixture().use { fixture ->
+            if (Files.getFileStore(fixture.root).type() != "NTFS") return@runTest
+            Files.writeString(fixture.outside.resolve("private.jpg"), "private")
+            Files.createDirectory(fixture.outside.resolve("nested"))
+            val junction = fixture.root.resolve("junction")
+            createJunction(junction, fixture.outside)
+
+            assertLinksAreExcluded(fixture, junction)
+            val snapshot = NioFolderFiles(1, fixture.root).scan()
+            assertEquals(InventoryCoverage.ACCESSIBLE_ONLY, snapshot.coverage)
+            assertEquals(InventoryCoverage.ACCESSIBLE_ONLY, snapshot.copy(items = emptyList()).coverage)
+        }
+    }
+
+    private suspend fun assertLinksAreExcluded(fixture: FolderFixture, link: Path) {
+        fixture.write("visible.jpg", "visible")
+        val files = NioFolderFiles(1, fixture.root)
+        assertEquals("visible.jpg", files.scan().items.single().ref.key)
+        val linkedFile = fixture.root.relativize(link.resolve("private.jpg")).toString()
+        assertFailsWith<NoSuchFileException> { files.open(RemoteRef(1, linkedFile)) }
+        assertFailsWith<NoSuchFileException> { NioFolderFiles(1, link).scan() }
+        assertFailsWith<NoSuchFileException> { NioFolderFiles(1, link.resolve("nested")).scan() }
+        assertEquals("private", Files.readString(fixture.outside.resolve("private.jpg")))
+    }
+
+    private fun tryLink(create: () -> Path): Boolean = try {
+        create()
+        true
+    } catch (_: UnsupportedOperationException) {
+        false
+    } catch (_: FileSystemException) {
+        false
+    }
+
+    private fun createJunction(path: Path, target: Path) {
+        val command = ProcessBuilder(
+            "powershell.exe",
+            "-NoProfile",
+            "-NonInteractive",
+            "-Command",
+            "\$ErrorActionPreference = 'Stop'; New-Item -ItemType Junction " +
+                "-Path \$env:PIXROOST_TEST_JUNCTION -Target \$env:PIXROOST_TEST_TARGET | Out-Null",
+        )
+        command.environment()["PIXROOST_TEST_JUNCTION"] = path.toString()
+        command.environment()["PIXROOST_TEST_TARGET"] = target.toString()
+        val process = command.redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start()
+        try {
+            assertTrue(process.waitFor(15, TimeUnit.SECONDS), "Timed out while creating test junction")
+            assertEquals(0, process.exitValue(), "Windows could not create the test junction")
+        } finally {
+            if (process.isAlive) process.destroyForcibly()
+        }
+    }
+}
