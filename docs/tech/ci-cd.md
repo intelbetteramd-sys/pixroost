@@ -31,6 +31,8 @@ GitHub Actions. Для **публичных** репозиториев мину�
   скачать артефакт `screenshots`, положить в `src/desktopTest/screenshots`, посмотреть глазами и закоммитить
   ([как](../process/conventions.md#скриншот-тесты)).
 - Actions закреплены по SHA коммита, версия — в комментарии; обновляет их Dependabot. Права — только чтение.
+- Проверка заголовка PR использует `pull_request` и `pull-requests: read`; привилегированный
+  `pull_request_target` для неё не требуется. Перед squash-слиянием проверяющий повторно сверяет заголовок с конвенциями.
 - Кэш Gradle — `gradle/actions/setup-gradle` с открытым провайдером `basic`, кэш Kotlin/Native — `~/.konan`.
   Кэш Gradle пополняют только сборки `main`, PR его только читают.
 - Новый push в PR отменяет предыдущий запуск этого PR.
