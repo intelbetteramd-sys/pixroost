@@ -90,8 +90,8 @@ jobs:
           name: reports-${{ matrix.os }}
           path: |
             build/reports/
-            */*/build/reports/
-            */*/build/outputs/roborazzi/
+            **/build/reports/
+            **/build/outputs/roborazzi/
           retention-days: 7
 
   ios:
@@ -140,5 +140,5 @@ jobs:
           name: reports-ios
           path: |
             build/reports/
-            */*/build/reports/
+            **/build/reports/
           retention-days: 7
