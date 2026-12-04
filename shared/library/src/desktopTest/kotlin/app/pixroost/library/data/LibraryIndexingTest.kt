@@ -96,6 +96,75 @@ class LibraryIndexingTest {
     }
 
     @Test
+    fun `a new revision with the same reported SHA keeps the shared asset and clears verification`() = runTest {
+        val firstSource = fixture.connect()
+        val secondSource = fixture.connect()
+        val hash = "ab".repeat(32)
+        val first = fixture.media(firstSource, "first").copy(sha256 = hash, quality = MediaQuality.ORIGINAL)
+        val second = fixture.media(secondSource, "second").copy(sha256 = hash)
+        fixture.full(firstSource, first)
+        fixture.full(secondSource, second)
+        val original = fixture.copy(firstSource, "first")
+        val mirror = fixture.copy(secondSource, "second")
+        fixture.database.instanceDao().update(original.copy(verifiedAt = 100, hashedRevision = original.revision))
+
+        fixture.full(
+            firstSource,
+            first.copy(ref = first.ref.copy(revision = "r2"), fileId = "new-identity"),
+        )
+
+        val updated = fixture.copy(firstSource, "first")
+        assertEquals(original.id, updated.id)
+        assertEquals(original.assetId, updated.assetId)
+        assertEquals(original.assetId, fixture.copy(secondSource, "second").assetId)
+        assertEquals(mirror.id, fixture.copy(secondSource, "second").id)
+        assertEquals(original.id, fixture.database.assetDao().getById(original.assetId)?.bestInstanceId)
+        assertEquals("r2", updated.revision)
+        assertEquals("new-identity", updated.fileId)
+        assertNull(updated.verifiedAt)
+        assertNull(updated.hashedRevision)
+        assertEquals(listOf("first"), fixture.keys())
+    }
+
+    @Test
+    fun `a lone copy with the same reported SHA keeps its asset across revision changes`() = runTest {
+        val source = fixture.connect()
+        val media = fixture.media(source, "only").copy(sha256 = "ab".repeat(32))
+        fixture.full(source, media)
+        val before = fixture.copy(source, "only")
+        fixture.database.instanceDao().update(before.copy(verifiedAt = 100, hashedRevision = before.revision))
+
+        fixture.full(source, media.copy(ref = media.ref.copy(revision = "r2")))
+
+        val after = fixture.copy(source, "only")
+        assertEquals(before.id, after.id)
+        assertEquals(before.assetId, after.assetId)
+        assertNull(after.verifiedAt)
+        assertNull(after.hashedRevision)
+        assertEquals(listOf("only"), fixture.keys())
+    }
+
+    @Test
+    fun `a different reported SHA detaches the revised copy from the shared asset`() = runTest {
+        val source = fixture.connect()
+        val mirrorSource = fixture.connect()
+        val media = fixture.media(source, "first").copy(sha256 = "ab".repeat(32))
+        fixture.full(source, media)
+        fixture.full(mirrorSource, fixture.media(mirrorSource, "mirror").copy(sha256 = media.sha256))
+        val before = fixture.copy(source, "first")
+
+        fixture.full(source, media.copy(ref = media.ref.copy(revision = "r2"), sha256 = "cd".repeat(32)))
+
+        val after = fixture.copy(source, "first")
+        assertEquals(before.id, after.id)
+        assertNotEquals(before.assetId, after.assetId)
+        assertEquals(before.assetId, fixture.copy(mirrorSource, "mirror").assetId)
+        assertEquals(2, fixture.keys().size)
+        assertNull(after.verifiedAt)
+        assertNull(after.hashedRevision)
+    }
+
+    @Test
     fun `a newly reported hash joins its matching asset without moving other copies`() = runTest {
         val firstSource = fixture.connect()
         val secondSource = fixture.connect()

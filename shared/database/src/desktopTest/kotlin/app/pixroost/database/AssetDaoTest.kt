@@ -12,6 +12,7 @@ class AssetDaoTest {
     private val temporary = TemporaryDatabase()
     private val database = temporary.database
     private val dao = database.assetDao()
+    private val feed = database.assetFeedDao()
 
     @AfterTest
     fun tearDown() = temporary.close()
@@ -23,9 +24,9 @@ class AssetDaoTest {
         val undated = insertVisible(sourceId, takenAt = null)
         val new = insertVisible(sourceId, takenAt = 300)
 
-        val feed = dao.getFeedPage(limit = 10)
+        val page = feed.getFeedPage(limit = 10)
 
-        assertEquals(listOf(new, old, undated), feed.map { it.id })
+        assertEquals(listOf(new, old, undated), page.map { it.id })
     }
 
     @Test
@@ -34,13 +35,16 @@ class AssetDaoTest {
         val unknown = List(3) { insertVisible(sourceId, takenAt = null) }
         val tied = List(3) { insertVisible(sourceId, takenAt = 100) }
 
-        val first = dao.getFeedPage(limit = 2)
+        val first = feed.getFeedPage(limit = 2)
         insertVisible(sourceId, takenAt = 200)
-        val second = first.last().let { dao.getFeedPage(limit = 2, afterTakenAt = it.takenAt, afterId = it.id) }
-        val third = second.last().let { dao.getFeedPage(limit = 2, afterTakenAt = it.takenAt, afterId = it.id) }
+        val second = first.last().let {
+            feed.getSameDateFeedPageAfter(limit = 2, afterTakenAt = checkNotNull(it.takenAt), afterId = it.id)
+        }
+        val third = feed.getUndatedFeedPage(limit = 2)
+        val fourth = feed.getUndatedFeedPageAfter(limit = 2, afterId = third.last().id)
 
-        assertEquals(listOf(2, 2, 2), listOf(first.size, second.size, third.size))
-        assertEquals(tied.reversed() + unknown.reversed(), (first + second + third).map { it.id })
+        assertEquals(listOf(2, 1, 2, 1), listOf(first.size, second.size, third.size, fourth.size))
+        assertEquals(tied.reversed() + unknown.reversed(), (first + second + third + fourth).map { it.id })
     }
 
     @Test
@@ -55,7 +59,7 @@ class AssetDaoTest {
             database.instanceDao().insert(instance(id, sourceId, remoteKey = state.name).copy(state = state))
         }
 
-        assertEquals(listOf(visible), dao.getFeedPage(limit = 10).map { it.id })
+        assertEquals(listOf(visible), feed.getFeedPage(limit = 10).map { it.id })
     }
 
     @Test

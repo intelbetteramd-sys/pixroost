@@ -3,6 +3,7 @@ package app.pixroost.library.data
 import androidx.room3.withReadTransaction
 import app.pixroost.core.result.AppResult
 import app.pixroost.database.PixroostDatabase
+import app.pixroost.database.entity.AssetEntity
 import app.pixroost.library.domain.groupByCaptureDate
 import app.pixroost.library.domain.model.LibraryCursor
 import app.pixroost.library.domain.model.LibraryPage
@@ -31,11 +32,7 @@ class LibraryRepository(private val database: PixroostDatabase, clock: Clock) {
     suspend fun getPage(pageSize: Int, cursor: LibraryCursor? = null, timeZone: TimeZone): LibraryPage {
         validatePageSize(pageSize)
         val items = database.withReadTransaction {
-            val rows = database.assetDao().getFeedPage(
-                limit = pageSize + 1,
-                afterTakenAt = cursor?.takenAt?.toEpochMilliseconds(),
-                afterId = cursor?.assetId,
-            )
+            val rows = readRows(pageSize + 1, cursor)
             val copies = database.instanceIndexDao().getBestPresentCopies(rows.map { it.id }).associateBy { it.assetId }
             rows.map { LibraryMappings.item(it, copies.getValue(it.id)) }
         }
@@ -52,4 +49,25 @@ class LibraryRepository(private val database: PixroostDatabase, clock: Clock) {
     /** Emits on collection and when changes to feed tables are observed by Room. */
     fun observeInvalidation(): Flow<Unit> =
         database.invalidationTracker.createFlow("asset", "instance", "source").map { }
+
+    /** Called inside getPage's read transaction so the dated/undated boundary shares one snapshot. */
+    private suspend fun readRows(limit: Int, cursor: LibraryCursor?): List<AssetEntity> {
+        val dao = database.assetFeedDao()
+        val takenAt = cursor?.takenAt
+        return when {
+            cursor == null -> dao.getFeedPage(limit)
+
+            takenAt == null -> dao.getUndatedFeedPageAfter(limit, cursor.assetId)
+
+            else -> {
+                val sameDate = dao.getSameDateFeedPageAfter(limit, takenAt.toEpochMilliseconds(), cursor.assetId)
+                val dated = if (sameDate.size < limit) {
+                    sameDate + dao.getDatedFeedPageBefore(limit - sameDate.size, takenAt.toEpochMilliseconds())
+                } else {
+                    sameDate
+                }
+                if (dated.size < limit) dated + dao.getUndatedFeedPage(limit - dated.size) else dated
+            }
+        }
+    }
 }

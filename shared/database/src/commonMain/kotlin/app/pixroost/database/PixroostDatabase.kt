@@ -5,6 +5,7 @@ import androidx.room3.Database
 import androidx.room3.RoomDatabase
 import app.pixroost.database.dao.ArchiveIndexDao
 import app.pixroost.database.dao.AssetDao
+import app.pixroost.database.dao.AssetFeedDao
 import app.pixroost.database.dao.CleanupActionDao
 import app.pixroost.database.dao.ConnectionLogDao
 import app.pixroost.database.dao.DeviceDao
@@ -59,6 +60,8 @@ abstract class PixroostDatabase : RoomDatabase() {
     abstract fun sourceDao(): SourceDao
 
     abstract fun assetDao(): AssetDao
+
+    abstract fun assetFeedDao(): AssetFeedDao
 
     abstract fun instanceDao(): InstanceDao
 

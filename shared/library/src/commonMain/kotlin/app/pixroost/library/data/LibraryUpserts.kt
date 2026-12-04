@@ -66,13 +66,15 @@ internal class LibraryUpserts(
             durationMs = media.durationMillis,
         )
         val exact = if (reportedSha != null && (previous?.sha256 == null || changed)) {
-            instanceIndex.findExactAsset(reportedSha, metadata.mediaType, oldAsset?.id.takeIf { changed })
+            instanceIndex.findExactAsset(reportedSha, metadata.mediaType, previous?.id)
         } else {
             null
         }
         return if (exact != null) {
             exact
-        } else if (previous != null && oldAsset != null && !changed) {
+        } else if (
+            previous != null && oldAsset != null && canRetainAsset(previous, oldAsset, metadata, reportedSha, changed)
+        ) {
             if (!instanceIndex.hasOtherCopies(oldAsset.id, previous.id)) {
                 val updated = oldAsset.copy(
                     takenAt = metadata.takenAt,
@@ -87,6 +89,16 @@ internal class LibraryUpserts(
             assets.insert(metadata)
         }
     }
+
+    private fun canRetainAsset(
+        previous: InstanceEntity,
+        oldAsset: AssetEntity,
+        metadata: AssetEntity,
+        reportedSha: ByteArray?,
+        changed: Boolean,
+    ): Boolean = !changed || (
+        oldAsset.mediaType == metadata.mediaType && reportedSha != null && reportedSha.contentEquals(previous.sha256)
+        )
 
     private fun contentChanged(
         previous: InstanceEntity,

@@ -19,28 +19,6 @@ interface AssetDao {
     @Query("SELECT * FROM asset WHERE id = :id")
     suspend fun getById(id: Long): AssetEntity?
 
-    /** One page of the feed, newest first; assets without a date come last. */
-    @Query(
-        """
-        SELECT asset.* FROM asset
-        WHERE (
-            :afterId IS NULL
-            OR (:afterTakenAt IS NULL AND taken_at IS NULL AND asset.id < :afterId)
-            OR (:afterTakenAt IS NOT NULL AND (
-                taken_at IS NULL OR (taken_at, asset.id) < (:afterTakenAt, :afterId)
-            ))
-        )
-        AND EXISTS (
-            SELECT 1 FROM instance
-            JOIN source ON source.id = instance.source_id
-            WHERE instance.asset_id = asset.id AND instance.state = 'PRESENT' AND source.status != 'DISABLED'
-        )
-        ORDER BY taken_at DESC, asset.id DESC
-        LIMIT :limit
-        """,
-    )
-    suspend fun getFeedPage(limit: Int, afterTakenAt: Long? = null, afterId: Long? = null): List<AssetEntity>
-
     @Query("SELECT COUNT(*) FROM asset")
     fun observeCount(): Flow<Int>
 

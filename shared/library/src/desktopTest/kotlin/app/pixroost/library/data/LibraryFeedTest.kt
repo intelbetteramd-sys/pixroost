@@ -49,6 +49,26 @@ class LibraryFeedTest {
     }
 
     @Test
+    fun `a page continues through equal dates earlier dates and unknown dates`() = runTest {
+        val source = fixture.connect()
+        val tied = List(2) { fixture.media(source, "tied-$it", Instant.fromEpochMilliseconds(100)) }
+        val earlier = List(2) { fixture.media(source, "earlier-$it", Instant.fromEpochMilliseconds(50)) }
+        val undated = List(2) { fixture.media(source, "unknown-$it") }
+        fixture.full(source, *(tied + earlier + undated).toTypedArray())
+
+        val first = fixture.page(size = 1)
+        val second = fixture.page(size = 3, cursor = assertNotNull(first.nextCursor))
+        val third = fixture.page(size = 3, cursor = assertNotNull(second.nextCursor))
+
+        val items = (first.groups + second.groups + third.groups).flatMap { it.items }
+        assertEquals(
+            (tied.reversed() + earlier.reversed() + undated.reversed()).map { it.ref.key },
+            items.map { it.bestCopy.key },
+        )
+        assertNull(third.nextCursor)
+    }
+
+    @Test
     fun `missing trashed orphaned and disabled copies cannot make a card visible`() = runTest {
         val disabled = fixture.connect()
         val other = fixture.connect()

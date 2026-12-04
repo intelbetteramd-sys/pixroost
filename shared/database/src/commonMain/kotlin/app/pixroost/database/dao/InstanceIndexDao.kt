@@ -16,11 +16,11 @@ interface InstanceIndexDao {
         SELECT instance.asset_id FROM instance
         JOIN asset ON asset.id = instance.asset_id
         WHERE instance.sha256 = :sha256 AND asset.media_type = :mediaType
-            AND instance.state = 'PRESENT' AND (:excludedAssetId IS NULL OR instance.asset_id != :excludedAssetId)
+            AND instance.state = 'PRESENT' AND (:excludedInstanceId IS NULL OR instance.id != :excludedInstanceId)
         ORDER BY instance.asset_id LIMIT 1
         """,
     )
-    suspend fun findExactAsset(sha256: ByteArray, mediaType: MediaType, excludedAssetId: Long?): Long?
+    suspend fun findExactAsset(sha256: ByteArray, mediaType: MediaType, excludedInstanceId: Long?): Long?
 
     @Query(
         """

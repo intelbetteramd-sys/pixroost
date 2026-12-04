@@ -2,7 +2,8 @@
 
 Каркас создан в шаге 1.1: `apps/android`, `apps/desktop`, `shared/core`, `shared/designsystem` и `build-logic`.
 iOS-оболочка — в шаге A.2: `apps/ios` и `apps/ios-framework`.
-В Фазе 3 добавлены `shared/app` (Koin и Navigation 3) и `shared/database` (Room 3, схема v1 и DAO).
+В Фазе 3 добавлены `shared/app` (Koin и Navigation 3) и `shared/database` (Room 3, схемы и DAO).
+Текущая схема v2 включает составной индекс ленты; миграция v1 → v2 сохраняет строки базы.
 Шаг 3.6 добавляет `shared/sources/api` (общий контракт чтения) и `shared/sources/testing` (фейк для тестов),
 см. [контракт источников](media-sources.md). Шаг 3.7 добавляет `shared/sources/gallery` —
 [галерею Android](android-gallery.md) с общим алгоритмом синхронизации и адаптером MediaStore.

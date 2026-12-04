@@ -33,7 +33,7 @@ erDiagram
 
 ## Схема
 
-Ниже — SQL-описание схемы версии 1. Код — сущности в `shared/database` (модуль `:shared:database`); отличия кода
+Ниже — SQL-описание схемы версии 2. Код — сущности в `shared/database` (модуль `:shared:database`); отличия кода
 от этого описания перечислены после блока.
 
 ```sql
@@ -67,7 +67,7 @@ CREATE TABLE asset (
   best_instance_id  INTEGER REFERENCES instance(id) ON DELETE SET NULL  -- копия лучшего качества (только для просмотра,
                                        -- не для уборки); NULL после отключения её источника, пересчитывает индексатор
 );
-CREATE INDEX asset_taken_at ON asset(taken_at DESC);
+CREATE INDEX asset_taken_at ON asset(taken_at DESC, id DESC);
 
 -- Физическая копия в источнике
 CREATE TABLE instance (
@@ -254,10 +254,13 @@ CREATE TABLE cleanup_action (
 - **Устройства и корни Яндекса.** `DeviceDao` не перезаписывает строку целиком: сопряжение — `insert` (повторный `id`
   отвергается, отзыв не снимается), имя, адрес и отзыв меняют узкие `UPDATE`. `YandexSharedRootDao.upsert` не
   трогает `first_seen_at` существующего корня.
-- **Лента.** `AssetDao.getFeedPage` использует keyset-пагинацию по `(taken_at DESC, id DESC)`, без `OFFSET`.
+- **Лента.** Запросы `AssetFeedDao` используют keyset-пагинацию по `(taken_at DESC, id DESC)`, без `OFFSET`.
   Неизвестные даты идут последними. `EXISTS` по `instance` и `source` исключает asset без присутствующих копий
   в источниках, которые не отключены. Публичные модели, синхронизация и группировка по дням —
   в [модуле медиатеки](../tech/media-library.md).
+- **Миграция 1 → 2.** Индекс `asset_taken_at` пересоздаётся как `(taken_at DESC, id DESC)` для чтения ленты
+  без повторного обхода уже прочитанной части и сортировки равных дат. Таблицы и строки сохраняются;
+  экспорт схемы v1 остаётся в репозитории вместе с новой схемой v2.
 - **WAL.** Режим журнала — `WRITE_AHEAD_LOGGING`, внешние ключи включены; оба условия проверены тестами.
 
 ## Как определяем одинаковые фото
