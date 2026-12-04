@@ -5,10 +5,12 @@ import androidx.room3.Database
 import androidx.room3.RoomDatabase
 import app.pixroost.database.dao.ArchiveIndexDao
 import app.pixroost.database.dao.AssetDao
+import app.pixroost.database.dao.AssetFeedDao
 import app.pixroost.database.dao.CleanupActionDao
 import app.pixroost.database.dao.ConnectionLogDao
 import app.pixroost.database.dao.DeviceDao
 import app.pixroost.database.dao.InstanceDao
+import app.pixroost.database.dao.InstanceIndexDao
 import app.pixroost.database.dao.PhashBandDao
 import app.pixroost.database.dao.SimilarGroupDao
 import app.pixroost.database.dao.SourceDao
@@ -53,12 +55,17 @@ import app.pixroost.database.entity.YandexSharedRootEntity
     version = DatabaseConstants.VERSION,
 )
 @ConstructedBy(PixroostDatabaseConstructor::class)
+@Suppress("TooManyFunctions") // Room requires one typed accessor for each DAO.
 abstract class PixroostDatabase : RoomDatabase() {
     abstract fun sourceDao(): SourceDao
 
     abstract fun assetDao(): AssetDao
 
+    abstract fun assetFeedDao(): AssetFeedDao
+
     abstract fun instanceDao(): InstanceDao
+
+    abstract fun instanceIndexDao(): InstanceIndexDao
 
     abstract fun yandexSharedRootDao(): YandexSharedRootDao
 

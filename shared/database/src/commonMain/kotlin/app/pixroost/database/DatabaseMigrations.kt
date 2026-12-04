@@ -1,13 +1,21 @@
 package app.pixroost.database
 
 import androidx.room3.migration.Migration
+import androidx.sqlite.SQLiteConnection
+import androidx.sqlite.execSQL
 
 /**
  * Every migration between schema versions, in the order they were written.
  *
- * Version 1 is the first schema, so there is nothing to migrate yet. A new version adds a [Migration] here,
- * exports `schemas/app.pixroost.database.PixroostDatabase/<version>.json` and extends `DatabaseMigrationTest`.
+ * Each version exports its schema and extends DatabaseMigrationTest to cover preservation of existing data.
  */
 object DatabaseMigrations {
-    val all: List<Migration> = emptyList()
+    val MIGRATION_1_2: Migration = object : Migration(1, 2) {
+        override suspend fun migrate(connection: SQLiteConnection) {
+            connection.execSQL("DROP INDEX asset_taken_at")
+            connection.execSQL("CREATE INDEX asset_taken_at ON asset (taken_at DESC, id DESC)")
+        }
+    }
+
+    val all: List<Migration> = listOf(MIGRATION_1_2)
 }

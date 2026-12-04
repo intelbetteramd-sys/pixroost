@@ -31,4 +31,10 @@ interface SourceDao {
 
     @Query("SELECT * FROM source ORDER BY id")
     fun observeAll(): Flow<List<SourceEntity>>
+
+    @Query("UPDATE source SET sync_cursor = NULL WHERE id = :id AND sync_cursor IS NOT NULL")
+    suspend fun clearSyncCursor(id: Long)
+
+    @Query("UPDATE source SET sync_cursor = :cursor, last_sync_at = :syncedAt WHERE id = :id")
+    suspend fun finishSync(id: Long, cursor: String?, syncedAt: Long)
 }

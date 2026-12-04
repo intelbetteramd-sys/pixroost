@@ -20,7 +20,7 @@ import app.pixroost.database.model.MediaType
     ],
     indices = [
         Index(value = ["best_instance_id"]),
-        Index(name = "asset_taken_at", value = ["taken_at"], orders = [Index.Order.DESC]),
+        Index(name = "asset_taken_at", value = ["taken_at", "id"], orders = [Index.Order.DESC, Index.Order.DESC]),
     ],
 )
 data class AssetEntity(

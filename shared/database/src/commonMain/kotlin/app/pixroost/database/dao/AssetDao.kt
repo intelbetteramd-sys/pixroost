@@ -19,10 +19,6 @@ interface AssetDao {
     @Query("SELECT * FROM asset WHERE id = :id")
     suspend fun getById(id: Long): AssetEntity?
 
-    /** One page of the feed, newest first; assets without a date come last. */
-    @Query("SELECT * FROM asset ORDER BY taken_at DESC, id DESC LIMIT :limit OFFSET :offset")
-    suspend fun getFeedPage(limit: Int, offset: Int): List<AssetEntity>
-
     @Query("SELECT COUNT(*) FROM asset")
     fun observeCount(): Flow<Int>
 
@@ -33,6 +29,6 @@ interface AssetDao {
     @Query("UPDATE asset SET phash = :phash, is_blank = :isBlank WHERE id = :id")
     suspend fun setPhash(id: Long, phash: Long, isBlank: Boolean)
 
-    @Query("UPDATE asset SET best_instance_id = :instanceId WHERE id = :id")
+    @Query("UPDATE asset SET best_instance_id = :instanceId WHERE id = :id AND best_instance_id IS NOT :instanceId")
     suspend fun setBestInstance(id: Long, instanceId: Long?)
 }
