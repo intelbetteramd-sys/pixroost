@@ -20,8 +20,26 @@ interface AssetDao {
     suspend fun getById(id: Long): AssetEntity?
 
     /** One page of the feed, newest first; assets without a date come last. */
-    @Query("SELECT * FROM asset ORDER BY taken_at DESC, id DESC LIMIT :limit OFFSET :offset")
-    suspend fun getFeedPage(limit: Int, offset: Int): List<AssetEntity>
+    @Query(
+        """
+        SELECT asset.* FROM asset
+        WHERE (
+            :afterId IS NULL
+            OR (:afterTakenAt IS NULL AND taken_at IS NULL AND asset.id < :afterId)
+            OR (:afterTakenAt IS NOT NULL AND (
+                taken_at IS NULL OR (taken_at, asset.id) < (:afterTakenAt, :afterId)
+            ))
+        )
+        AND EXISTS (
+            SELECT 1 FROM instance
+            JOIN source ON source.id = instance.source_id
+            WHERE instance.asset_id = asset.id AND instance.state = 'PRESENT' AND source.status != 'DISABLED'
+        )
+        ORDER BY taken_at DESC, asset.id DESC
+        LIMIT :limit
+        """,
+    )
+    suspend fun getFeedPage(limit: Int, afterTakenAt: Long? = null, afterId: Long? = null): List<AssetEntity>
 
     @Query("SELECT COUNT(*) FROM asset")
     fun observeCount(): Flow<Int>
@@ -33,6 +51,6 @@ interface AssetDao {
     @Query("UPDATE asset SET phash = :phash, is_blank = :isBlank WHERE id = :id")
     suspend fun setPhash(id: Long, phash: Long, isBlank: Boolean)
 
-    @Query("UPDATE asset SET best_instance_id = :instanceId WHERE id = :id")
+    @Query("UPDATE asset SET best_instance_id = :instanceId WHERE id = :id AND best_instance_id IS NOT :instanceId")
     suspend fun setBestInstance(id: Long, instanceId: Long?)
 }
