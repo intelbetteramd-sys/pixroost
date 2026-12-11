@@ -47,6 +47,9 @@ class GalleryMediaSource(
     private val checkpoints = linkedMapOf<SyncCursor, GalleryScanner.Checkpoint>()
     private val knownVolumeNames = knownVolumes.toMutableSet()
 
+    /** Persist this union after a scan so a disconnected volume remains known after process recreation. */
+    suspend fun knownVolumes(): Set<String> = checkpointMutex.withLock { knownVolumeNames.toSet() }
+
     override fun changes(cursor: SyncCursor?): Flow<AppResult<ChangeBatch>> = flow {
         val context = currentCoroutineContext()
         context.ensureActive()

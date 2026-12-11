@@ -8,6 +8,7 @@ import kotlinx.coroutines.test.runTest
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
@@ -116,6 +117,7 @@ class LibraryFullRollbackTest {
         assertIs<AppResult.Success<Unit>>(library.synchronize(fixture.fake(source, null to pages)))
 
         assertEquals(InstanceState.MISSING, fixture.copy(source, "known").state)
+        assertFalse(fixture.copy(source, "known").isAccessible)
         assertNull(fixture.database.assetDao().getById(knownBefore.assetId)?.bestInstanceId)
         assertEquals(knownBefore.id, fixture.copy(source, "known").id)
         assertEquals(retainedBefore.id, fixture.copy(source, "retained").id)

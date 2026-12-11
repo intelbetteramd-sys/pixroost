@@ -2,6 +2,7 @@ package app.pixroost.app.ui
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import app.pixroost.app.navigation.AppDestination
 import app.pixroost.app.navigation.AppPlatform
 import app.pixroost.app.navigation.AppSections
 import org.koin.compose.koinInject
@@ -11,6 +12,21 @@ import org.koin.compose.koinInject
  * ([app.pixroost.app.di.startPixroostKoin]). Everything below takes them as parameters.
  */
 @Composable
-fun PixroostRoot(modifier: Modifier = Modifier) {
-    PixroostApp(sections = koinInject<AppSections>(), platform = koinInject<AppPlatform>(), modifier = modifier)
+fun PixroostRoot(
+    modifier: Modifier = Modifier,
+    sectionContent: @Composable (AppDestination) -> Unit = { PlaceholderScreen(it) },
+    feedContent: (@Composable () -> Unit)? = null,
+) {
+    PixroostApp(
+        sections = koinInject<AppSections>(),
+        platform = koinInject<AppPlatform>(),
+        modifier = modifier,
+        sectionContent = { destination ->
+            if (destination == AppDestination.Feed && feedContent != null) {
+                feedContent()
+            } else {
+                sectionContent(destination)
+            }
+        },
+    )
 }

@@ -7,12 +7,14 @@ import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import androidx.sqlite.execSQL
 import app.pixroost.core.dispatchers.DefaultDispatcherProvider
 import app.pixroost.database.model.CleanupStatus
+import app.pixroost.database.model.InstanceState
 import kotlinx.coroutines.test.runTest
 import org.junit.Rule
 import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.test.AfterTest
 import kotlin.test.Test
+import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
@@ -59,15 +61,19 @@ class DatabaseMigrationTest {
 
     @Test
     fun databaseCreatedFromTheFirstSchemaOpensWithTheCurrentCode() = runTest {
-        helper.createDatabase(version = 1).use { connection ->
-            connection.prepare("INSERT INTO source (kind, title, status) VALUES ('DROPBOX', 'Dropbox', 'OK')")
-                .use { it.step() }
-            seedVersionOne(connection)
-        }
+        helper.createDatabase(version = 1).use(::seedInventoryAndJournal)
+        helper.runMigrationsAndValidate(DatabaseConstants.VERSION, DatabaseMigrations.all).close()
+        assertMigratedRows()
+    }
 
-        val migrated = helper.runMigrationsAndValidate(DatabaseConstants.VERSION, DatabaseMigrations.all)
-        migrated.close()
+    @Test
+    fun visibilityMigrationDefaultsExistingCopiesToAccessibleAndPreservesProof() = runTest {
+        helper.createDatabase(version = 2).use(::seedInventoryAndJournal)
+        helper.runMigrationsAndValidate(DatabaseConstants.VERSION, DatabaseMigrations.all).close()
+        assertMigratedRows()
+    }
 
+    private suspend fun assertMigratedRows() {
         val database = pixroostDatabaseBuilder(directory.toFile())
             .applyPixroostDefaults(DefaultDispatcherProvider)
             .build()
@@ -77,25 +83,32 @@ class DatabaseMigrationTest {
             val asset = assertNotNull(database.assetDao().getById(1))
             assertEquals(123L, asset.takenAt)
             assertEquals(1L, asset.bestInstanceId)
-            assertEquals(listOf(1L, 2L), database.instanceDao().getByAsset(1).map { it.id })
+            val copies = database.instanceDao().getByAsset(1)
+            assertEquals(listOf(1L, 2L), copies.map { it.id })
+            assertTrue(copies.all { it.isAccessible && it.state == InstanceState.PRESENT })
             val original = assertNotNull(database.instanceDao().getById(1))
             assertEquals("first", original.remoteKey)
             assertEquals("r1", original.revision)
             assertEquals("r1", original.hashedRevision)
             assertEquals(100L, original.verifiedAt)
+            assertContentEquals(ByteArray(32), assertNotNull(original.sha256))
             val journal = assertNotNull(database.cleanupActionDao().getById(1))
             assertEquals("plan", journal.planId)
             assertEquals(CleanupStatus.PLANNED, journal.status)
             assertEquals(1L, journal.instanceId)
             assertEquals(2L, journal.keeperInstanceId)
+            assertContentEquals(ByteArray(32), journal.deletedSha256)
+            assertContentEquals(ByteArray(32), journal.keeperSha256)
             assertEquals(listOf(1L), database.assetFeedDao().getFeedPage(limit = 10).map { it.id })
         } finally {
             database.close()
         }
     }
 
-    private fun seedVersionOne(connection: SQLiteConnection) {
-        connection.execSQL("UPDATE source SET sync_cursor = 'checkpoint' WHERE id = 1")
+    private fun seedInventoryAndJournal(connection: SQLiteConnection) {
+        connection.execSQL(
+            "INSERT INTO source (kind, title, status, sync_cursor) VALUES ('DROPBOX', 'Dropbox', 'OK', 'checkpoint')",
+        )
         connection.execSQL("INSERT INTO asset (id, media_type, taken_at) VALUES (1, 'PHOTO', 123)")
         connection.execSQL(
             """

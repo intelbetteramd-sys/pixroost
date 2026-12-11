@@ -4,6 +4,8 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.movableContentOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import app.pixroost.app.navigation.AppDestination
 import app.pixroost.app.navigation.AppPlatform
@@ -13,19 +15,37 @@ import app.pixroost.app.ui.component.AppNavigationHost
 import app.pixroost.app.ui.component.BottomBarLayout
 import app.pixroost.app.ui.component.PaneLayout
 import app.pixroost.app.ui.component.RailLayout
+import app.pixroost.designsystem.theme.PixroostFormFactor
 import app.pixroost.designsystem.theme.PixroostTheme
 
 /** The app on every platform: picks the navigation style for the window and shows the current section. */
 @Composable
-fun PixroostApp(sections: AppSections, platform: AppPlatform, modifier: Modifier = Modifier) {
+fun PixroostApp(
+    sections: AppSections,
+    platform: AppPlatform,
+    modifier: Modifier = Modifier,
+    sectionContent: @Composable (AppDestination) -> Unit = { PlaceholderScreen(it) },
+) {
     val state = rememberNavigationState(sections)
     val backStack by state.backStack.collectAsState()
     val current = backStack.last()
     val onSelect: (AppDestination) -> Unit = { state.navigateTo(it) }
+    // Keep the host and its section state when the window switches navigation layouts.
+    val navigationHost = remember(sections, state) {
+        movableContentOf { stack: List<AppDestination>, content: @Composable (AppDestination) -> Unit ->
+            AppNavigationHost(
+                sections = sections,
+                backStack = stack,
+                onBack = { state.back() },
+                sectionContent = content,
+            )
+        }
+    }
 
-    PixroostTheme {
+    val formFactor = if (platform == AppPlatform.Desktop) PixroostFormFactor.Desktop else PixroostFormFactor.Mobile
+    PixroostTheme(formFactor = formFactor) {
         BoxWithConstraints(modifier) {
-            val content: @Composable () -> Unit = { AppNavigationHost(backStack, onBack = { state.back() }) }
+            val content: @Composable () -> Unit = { navigationHost(backStack, sectionContent) }
             when (NavigationStyle.forWindow(platform, maxWidth.value.toInt())) {
                 NavigationStyle.BottomBar -> BottomBarLayout(
                     sections = sections,

@@ -82,6 +82,15 @@ class FolderMediaSource internal constructor(
     /** A cold live stream of rescan hints, separate from finite changes(); cancellation releases its watcher. */
     fun invalidations(): Flow<AppResult<Unit>> = checkNotNull(watcher) { "No folder watcher was configured" }.events()
 
+    /** Checks the configured root without enumerating media or reading original file contents. */
+    suspend fun checkAvailability(): AppResult<Unit> = appCatching(FolderErrors::map) {
+        withContext(dispatchers.io) {
+            val identity = files.rootIdentity()
+                ?: throw UnsupportedOperationException("Stable folder identity required")
+            mutex.withLock { verifyRootIdentity(identity) }
+        }
+    }
+
     override suspend fun quota(): AppResult<SourceQuota?> {
         currentCoroutineContext().ensureActive()
         return AppResult.Success(null)

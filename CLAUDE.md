@@ -11,7 +11,7 @@ iOS and macOS come later (see docs/architecture/adr/0008-android-windows-first.m
 Stack: Kotlin Multiplatform + Compose Multiplatform.
 
 Status: **early development** — phase 1 spikes are done (Android and Windows); phase 3 (core, database, feed)
-is in progress; no user-facing product features yet.
+is in progress; the local feed reads the Android gallery and selected desktop folders. Other sections are placeholders.
 Design: mockups for the foundation, first run and feed in `docs/design/mockups/` are approved by the maintainer;
 other screens are not drawn yet. Do not change the visual direction without the maintainer's approval.
 

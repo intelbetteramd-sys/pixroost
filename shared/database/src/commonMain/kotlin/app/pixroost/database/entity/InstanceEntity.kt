@@ -53,4 +53,6 @@ data class InstanceEntity(
     val state: InstanceState,
     @ColumnInfo(name = "verified_at") val verifiedAt: Long? = null,
     @ColumnInfo(name = "last_seen_at") val lastSeenAt: Long,
+    /** Feed visibility from the source inventory, independent of physical state or keeper verification. */
+    @ColumnInfo(name = "is_accessible", defaultValue = "1") val isAccessible: Boolean = true,
 )

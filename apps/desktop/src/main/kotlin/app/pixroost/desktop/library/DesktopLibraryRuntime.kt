@@ -1,0 +1,122 @@
+package app.pixroost.desktop.library
+
+import app.pixroost.app.library.LibraryConnections
+import app.pixroost.core.dispatchers.DefaultDispatcherProvider
+import app.pixroost.core.result.AppResult
+import app.pixroost.core.result.StorageError
+import app.pixroost.core.result.appCatching
+import app.pixroost.database.applyPixroostDefaults
+import app.pixroost.database.pixroostDatabaseBuilder
+import app.pixroost.desktop.DesktopConstants
+import app.pixroost.feature.library.data.RepositoryLibraryFeedDataSource
+import app.pixroost.feature.library.ui.LibraryFeedController
+import app.pixroost.sources.previews.data.PreviewImageLoader
+import coil3.PlatformContext
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.datetime.TimeZone
+import okio.Path.Companion.toOkioPath
+import java.nio.file.Path
+import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.atomic.AtomicBoolean
+
+/** Owns the feed, directory watchers and storage for the lifetime of the desktop window. */
+internal class DesktopLibraryRuntime(directory: Path) {
+    private val dispatchers = DefaultDispatcherProvider
+    private val owner = SupervisorJob()
+    private val workerScope = CoroutineScope(owner + dispatchers.io)
+    private val database = pixroostDatabaseBuilder(directory.toFile()).applyPixroostDefaults(dispatchers).build()
+    val connections = LibraryConnections(database, dispatchers)
+    private val folders =
+        DesktopFolderSources(database, connections, dispatchers, directory.toAbsolutePath().normalize())
+    private val loader = PreviewImageLoader(
+        PlatformContext.INSTANCE,
+        directory.resolve(DesktopConstants.PREVIEW_CACHE_DIRECTORY).toOkioPath(),
+        connections.resolver,
+        dispatchers.io,
+    )
+    val imageLoader get() = loader.imageLoader
+    val controller = LibraryFeedController(
+        RepositoryLibraryFeedDataSource(connections.repository),
+        CoroutineScope(owner + dispatchers.default),
+        TimeZone.currentSystemDefault(),
+    )
+
+    private val selections = ConcurrentLinkedQueue<Path>()
+    private val requests = Channel<Unit>(Channel.CONFLATED)
+    private val scanRequested = AtomicBoolean()
+    private val restartWatchers = AtomicBoolean()
+    private val watchers = DesktopFolderWatchers(workerScope, ::requestScan)
+    private val refresh = DesktopLibraryRefresh(connections, folders, watchers)
+    val chooser = DesktopFolderChooser(::connect) { connections.reportError(it) }
+
+    fun start() {
+        workerScope.launch {
+            var restored = false
+            while (requests.receiveCatching().isSuccess) {
+                debounceRequests()
+                val restart = restartWatchers.getAndSet(false)
+                val scan = scanRequested.getAndSet(false)
+                val result = appCatching({ StorageError() }) {
+                    val restore = if (restored) AppResult.Success(Unit) else folders.restore()
+                    restored = true
+                    val registration = registerSelections()
+                    refresh.run(scan, restart)
+                    if (registration is AppResult.Failure) connections.reportError(registration.error)
+                    if (restore is AppResult.Failure) connections.reportError(restore.error)
+                }
+                if (result is AppResult.Failure) connections.reportError(result.error)
+            }
+        }
+        requestRefresh()
+    }
+
+    fun requestRefresh() {
+        restartWatchers.set(true)
+        requestScan()
+    }
+
+    fun onWindowFocus() {
+        restartWatchers.set(true)
+        requests.trySend(Unit)
+    }
+
+    suspend fun close() {
+        requests.close()
+        owner.cancelAndJoin()
+        try {
+            loader.close()
+        } finally {
+            database.close()
+        }
+    }
+
+    private fun connect(path: Path) {
+        selections.add(path)
+        requestRefresh()
+    }
+
+    private fun requestScan() {
+        scanRequested.set(true)
+        requests.trySend(Unit)
+    }
+
+    private suspend fun debounceRequests() {
+        delay(DesktopConstants.REFRESH_DEBOUNCE_MILLIS)
+        requests.tryReceive()
+    }
+
+    private suspend fun registerSelections(): AppResult<Unit> {
+        var result: AppResult<Unit> = AppResult.Success(Unit)
+        while (true) {
+            val path = selections.poll() ?: break
+            val connected = appCatching({ StorageError() }) { folders.connect(path) }
+            if (connected is AppResult.Failure) result = connected
+        }
+        return result
+    }
+}

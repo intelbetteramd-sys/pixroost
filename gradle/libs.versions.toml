@@ -9,6 +9,7 @@ androidxActivity = "1.13.0"
 kotlinxCoroutines = "1.11.0"
 kotlinxIo = "0.9.3"
 kotlinxDatetime = "0.7.1"
+kotlinxSerialization = "1.13.0"
 kermit = "2.2.0"
 # Coil 3.7 requires Android API 37.1; the project currently compiles against API 37.0.
 coil = "3.6.3"
@@ -19,6 +20,7 @@ roborazzi = "1.77.0"
 # Koin 4.2.x and Navigation 3 for Compose Multiplatform 1.2 are stable.
 koin = "4.2.2"
 navigation3 = "1.2.0"
+androidxLifecycle = "2.11.0"
 
 # Database: docs/architecture/adr/0010-room3.md. Room 3 needs a KSP processor per target.
 room3 = "3.0.3"
@@ -54,11 +56,14 @@ kotlinx-io-core = { module = "org.jetbrains.kotlinx:kotlinx-io-core", version.re
 kotlinx-datetime = { module = "org.jetbrains.kotlinx:kotlinx-datetime", version.ref = "kotlinxDatetime" }
 kermit = { module = "co.touchlab:kermit", version.ref = "kermit" }
 coil-core = { module = "io.coil-kt.coil3:coil-core", version.ref = "coil" }
+coil-compose-core = { module = "io.coil-kt.coil3:coil-compose-core", version.ref = "coil" }
+kotlinx-serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json", version.ref = "kotlinxSerialization" }
 room3-runtime = { module = "androidx.room3:room3-runtime", version.ref = "room3" }
 room3-compiler = { module = "androidx.room3:room3-compiler", version.ref = "room3" }
 room3-testing = { module = "androidx.room3:room3-testing", version.ref = "room3" }
 androidx-sqlite = { module = "androidx.sqlite:sqlite", version.ref = "androidxSqlite" }
 androidx-sqlite-bundled = { module = "androidx.sqlite:sqlite-bundled", version.ref = "androidxSqlite" }
+androidx-sqlite-framework = { module = "androidx.sqlite:sqlite-framework", version.ref = "androidxSqlite" }
 junit = { module = "junit:junit", version.ref = "junit" }
 robolectric = { module = "org.robolectric:robolectric", version.ref = "robolectric" }
 roborazzi-compose-desktop = { module = "io.github.takahirom.roborazzi:roborazzi-compose-desktop", version.ref = "roborazzi" }
@@ -67,6 +72,7 @@ koin-compose = { module = "io.insert-koin:koin-compose", version.ref = "koin" }
 compose-components-resources = { module = "org.jetbrains.compose.components:components-resources", version.ref = "composeMultiplatform" }
 compose-ui-test = { module = "org.jetbrains.compose.ui:ui-test", version.ref = "composeMultiplatform" }
 navigation3-ui = { module = "org.jetbrains.androidx.navigation3:navigation3-ui", version.ref = "navigation3" }
+lifecycle-viewmodel-navigation3 = { module = "org.jetbrains.androidx.lifecycle:lifecycle-viewmodel-navigation3", version.ref = "androidxLifecycle" }
 
 # Gradle plugins used by build-logic.
 android-gradlePlugin = { module = "com.android.tools.build:gradle", version.ref = "agp" }

@@ -3,7 +3,7 @@ package app.pixroost.database
 /** Constants of the local database. */
 object DatabaseConstants {
     /** Schema version. Raise it only together with a migration in [DatabaseMigrations] and a migration test. */
-    const val VERSION = 2
+    const val VERSION = 3
 
     /** File name of the database inside the app's private storage. */
     const val FILE_NAME = "pixroost.db"

@@ -14,6 +14,7 @@ import app.pixroost.sources.api.domain.MediaSource
 import app.pixroost.sources.api.domain.model.ChangeBatch
 import app.pixroost.sources.api.domain.model.RemoteRef
 import app.pixroost.sources.api.domain.model.SyncCursor
+import app.pixroost.sources.api.domain.model.SyncMode
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 
@@ -35,11 +36,16 @@ internal class LibraryIndex(private val database: PixroostDatabase) {
             applyPage(page, seenAt, applyRemovals = false)
         }
 
-    suspend fun finishFull(source: MediaSource, seenKeys: Set<String>?, cursor: SyncCursor?, syncedAt: Long) =
-        write(source) {
-            if (seenKeys != null) reconcileFull(source.id, seenKeys)
-            sources.finishSync(source.id, cursor?.value, syncedAt)
-        }
+    suspend fun finishFull(
+        source: MediaSource,
+        seenKeys: Set<String>,
+        cursor: SyncCursor?,
+        syncedAt: Long,
+        completeCoverage: Boolean,
+    ) = write(source) {
+        reconcileFull(source.id, seenKeys, completeCoverage)
+        sources.finishSync(source.id, cursor?.value, syncedAt)
+    }
 
     suspend fun finishDelta(
         source: MediaSource,
@@ -76,7 +82,9 @@ internal class LibraryIndex(private val database: PixroostDatabase) {
 
     private suspend fun applyPage(page: ChangeBatch, seenAt: Long, applyRemovals: Boolean) {
         val affectedAssets = mutableSetOf<Long>()
-        for (media in page.upserts) upserts.apply(media, seenAt, affectedAssets)
+        for (media in page.upserts) {
+            upserts.apply(media, seenAt, affectedAssets, deferVisibility = page.mode == SyncMode.FULL)
+        }
         if (applyRemovals) {
             for (ref in page.removed) markRemoved(ref)?.let { affectedAssets.add(it) }
         }
@@ -93,17 +101,24 @@ internal class LibraryIndex(private val database: PixroostDatabase) {
         }
     }
 
-    private suspend fun reconcileFull(sourceId: Long, seenKeys: Set<String>) {
-        var afterId = 0L
+    private suspend fun reconcileFull(sourceId: Long, seenKeys: Set<String>, completeCoverage: Boolean) {
+        var afterKey = ""
         while (true) {
-            val rows = instanceIndex.getPresentBySource(sourceId, afterId, LibraryConstants.WRITE_BATCH_SIZE)
+            val rows = instanceIndex.getInventoryPage(sourceId, afterKey, LibraryConstants.WRITE_BATCH_SIZE)
             if (rows.isEmpty()) break
-            val missing = rows.filter { it.remoteKey !in seenKeys }
-            if (missing.isNotEmpty()) {
-                instanceIndex.markMissing(missing.map { it.id })
-                refreshBest(missing.map { it.assetId }.toSet())
+            val (seen, unseen) = rows.partition { it.remoteKey in seenKeys }
+            val show = seen.filterNot { it.isAccessible }.map { it.id }
+            val hide = unseen.filter { it.isAccessible }.map { it.id }
+            if (show.isNotEmpty()) instanceIndex.setAccessibility(show, accessible = true)
+            if (hide.isNotEmpty()) instanceIndex.setAccessibility(hide, accessible = false)
+            if (completeCoverage) {
+                val missing = unseen.filter { it.state == InstanceState.PRESENT }
+                if (missing.isNotEmpty()) {
+                    instanceIndex.markMissing(missing.map { it.id })
+                    refreshBest(missing.map { it.assetId }.toSet())
+                }
             }
-            afterId = rows.last().id
+            afterKey = rows.last().remoteKey
         }
     }
 

@@ -1,0 +1,113 @@
+package app.pixroost.app.library
+
+import app.pixroost.core.dispatchers.DispatcherProvider
+import app.pixroost.core.result.AppError
+import app.pixroost.core.result.AppResult
+import app.pixroost.core.result.PermissionDeniedError
+import app.pixroost.core.result.StorageError
+import app.pixroost.core.result.UnauthorizedError
+import app.pixroost.core.result.appCatching
+import app.pixroost.database.PixroostDatabase
+import app.pixroost.database.model.SourceStatus
+import app.pixroost.library.data.LibraryRepository
+import app.pixroost.sources.api.domain.MediaSource
+import app.pixroost.sources.api.domain.model.SyncCursor
+import app.pixroost.sources.previews.domain.PreviewSource
+import app.pixroost.sources.previews.domain.PreviewSourceResolver
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import kotlin.time.Clock
+
+/** One connection registry and one indexer for an opened database. The platform owns work and shutdown. */
+class LibraryConnections(
+    private val database: PixroostDatabase,
+    private val dispatchers: DispatcherProvider,
+    clock: Clock = Clock.System,
+) {
+    val repository = LibraryRepository(database, clock)
+    private val connected = MutableStateFlow<Map<Long, PreviewSource>>(emptyMap())
+    private val mutableState = MutableStateFlow(LibraryConnectionState())
+    val state = mutableState.asStateFlow()
+    private val mutex = Mutex()
+
+    val resolver = PreviewSourceResolver { id ->
+        val row = database.sourceDao().getById(id)
+        connected.value[id]?.takeIf { row != null && row.status != SourceStatus.DISABLED }
+    }
+
+    suspend fun activate(source: PreviewSource) = mutex.withLock {
+        require(database.sourceDao().getById(source.id) != null) { "Register the source before connecting it" }
+        connected.update { it + (source.id to source) }
+        mutableState.update { it.copy(connectedSources = connected.value.size, previewEpoch = it.previewEpoch + 1) }
+    }
+
+    fun reportError(error: AppError) {
+        mutableState.update { it.copy(error = error, previewEpoch = it.previewEpoch + 1) }
+    }
+
+    /** A preview epoch also forces visible image requests to revalidate access after returning to the app. */
+    suspend fun refresh(
+        beforePage: suspend (PreviewSource) -> Unit = {},
+        afterScan: suspend (PreviewSource) -> Unit = {},
+    ) = withContext(dispatchers.io) {
+        mutex.withLock {
+            mutableState.update { it.copy(isSynchronizing = true, error = null, previewEpoch = it.previewEpoch + 1) }
+            var failure: AppError? = null
+            try {
+                for (source in connected.value.values.toList()) {
+                    when (val result = synchronize(source, beforePage, afterScan)) {
+                        is AppResult.Success -> Unit
+                        is AppResult.Failure -> if (failure == null) failure = result.error
+                    }
+                }
+            } finally {
+                mutableState.update {
+                    it.copy(isSynchronizing = false, error = failure, connectedSources = connected.value.size)
+                }
+            }
+        }
+    }
+
+    private suspend fun synchronize(
+        source: PreviewSource,
+        beforePage: suspend (PreviewSource) -> Unit,
+        afterScan: suspend (PreviewSource) -> Unit,
+    ): AppResult<Unit> = appCatching({ StorageError() }) {
+        val dao = database.sourceDao()
+        val row = checkNotNull(dao.getById(source.id))
+        if (row.status == SourceStatus.DISABLED) {
+            connected.update { it - source.id }
+        } else {
+            dao.update(row.copy(status = SourceStatus.SYNCING))
+            // Persist identity/volume receipts before a page can publish indexed copies. A crash between
+            // receipt and index writes is safe; the inverse could misinterpret a replacement as a deletion.
+            val indexedSource = object : MediaSource by source {
+                override fun changes(cursor: SyncCursor?) = source.changes(cursor).onEach { page ->
+                    if (page is AppResult.Success) beforePage(source)
+                }
+            }
+            val result = repository.synchronize(indexedSource)
+            afterScan(source)
+            val current = checkNotNull(dao.getById(source.id))
+            if (current.status != SourceStatus.DISABLED) dao.update(current.copy(status = statusFor(result)))
+            when (result) {
+                is AppResult.Success -> Unit
+                is AppResult.Failure -> return result
+            }
+        }
+    }
+
+    private fun statusFor(result: AppResult<Unit>): SourceStatus = when (result) {
+        is AppResult.Success -> SourceStatus.OK
+
+        is AppResult.Failure -> when (result.error) {
+            is PermissionDeniedError, is UnauthorizedError -> SourceStatus.AUTH_REQUIRED
+            else -> SourceStatus.ERROR
+        }
+    }
+}

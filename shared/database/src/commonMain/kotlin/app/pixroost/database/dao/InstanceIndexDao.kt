@@ -22,30 +22,46 @@ interface InstanceIndexDao {
     )
     suspend fun findExactAsset(sha256: ByteArray, mediaType: MediaType, excludedInstanceId: Long?): Long?
 
-    @Query(
-        """
-        SELECT instance.* FROM instance WHERE instance.id IN (
-            SELECT (
-                SELECT copy.id FROM instance AS copy
-                JOIN source ON source.id = copy.source_id
-                WHERE copy.asset_id = asset.id AND copy.state = 'PRESENT' AND source.status != 'DISABLED'
-                ORDER BY CASE copy.quality WHEN 'ORIGINAL' THEN 0 WHEN 'UNKNOWN' THEN 1 ELSE 2 END, copy.id
-                LIMIT 1
-            )
-            FROM asset WHERE asset.id IN (:assetIds)
-        )
-        """,
-    )
-    suspend fun getBestPresentCopies(assetIds: List<Long>): List<InstanceEntity>
+    @Query(InstanceBestCopyQueryConstants.PRESENT)
+    suspend fun getBestPresentCopies(assetIds: List<Long>, sourceId: Long? = null): List<InstanceEntity>
+
+    @Query(InstanceBestCopyQueryConstants.ACCESSIBLE)
+    suspend fun getBestAccessibleCopies(assetIds: List<Long>, sourceId: Long?): List<InstanceEntity>
 
     @Query(
         """
-        SELECT * FROM instance
-        WHERE source_id = :sourceId AND state = 'PRESENT' AND id > :afterId
-        ORDER BY id LIMIT :limit
+        SELECT DISTINCT instance.asset_id AS assetId, source.id AS sourceId, source.kind, source.title
+        FROM instance JOIN source ON source.id = instance.source_id
+        WHERE instance.asset_id IN (:assetIds) AND instance.state = 'PRESENT'
+            AND instance.is_accessible = 1 AND source.status != 'DISABLED'
+        ORDER BY assetId, sourceId
         """,
     )
-    suspend fun getPresentBySource(sourceId: Long, afterId: Long, limit: Int): List<InstanceEntity>
+    suspend fun getPresentLocations(assetIds: List<Long>): List<AssetFeedLocation>
+
+    @Query(
+        """
+        SELECT source.id AS sourceId, source.kind, source.title, (
+            SELECT COUNT(DISTINCT instance.asset_id) FROM instance
+            WHERE instance.source_id = source.id AND instance.state = 'PRESENT' AND instance.is_accessible = 1
+        ) AS itemCount
+        FROM source WHERE source.status != 'DISABLED'
+        ORDER BY source.id
+        """,
+    )
+    suspend fun getFeedSources(): List<AssetFeedSource>
+
+    @Query(
+        """
+        SELECT id, asset_id AS assetId, remote_key AS remoteKey, state, is_accessible AS isAccessible
+        FROM instance WHERE source_id = :sourceId AND remote_key > :afterKey
+        ORDER BY remote_key LIMIT :limit
+        """,
+    )
+    suspend fun getInventoryPage(sourceId: Long, afterKey: String, limit: Int): List<InstanceInventoryRow>
+
+    @Query("UPDATE instance SET is_accessible = :accessible WHERE id IN (:ids)")
+    suspend fun setAccessibility(ids: List<Long>, accessible: Boolean)
 
     @Query("UPDATE instance SET state = 'MISSING' WHERE state = 'PRESENT' AND id IN (:ids)")
     suspend fun markMissing(ids: List<Long>)

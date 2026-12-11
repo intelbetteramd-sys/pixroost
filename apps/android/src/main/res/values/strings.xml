@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="library_device_gallery">Device gallery</string>
+    <string name="library_open_settings">Open app settings</string>
+    <string name="library_change_selection">Change selected photos and videos</string>
+    <string name="library_storage_error">Could not open the media library.</string>
+</resources>

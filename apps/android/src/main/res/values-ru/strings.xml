@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="library_device_gallery">Галерея устройства</string>
+    <string name="library_open_settings">Открыть настройки приложения</string>
+    <string name="library_change_selection">Изменить выбор фото и видео</string>
+    <string name="library_storage_error">Не удалось открыть медиатеку.</string>
+</resources>

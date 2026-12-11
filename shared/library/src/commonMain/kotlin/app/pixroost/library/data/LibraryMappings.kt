@@ -1,9 +1,13 @@
 package app.pixroost.library.data
 
+import app.pixroost.database.dao.AssetFeedLocation
+import app.pixroost.database.dao.AssetFeedSource
 import app.pixroost.database.entity.AssetEntity
 import app.pixroost.database.entity.InstanceEntity
 import app.pixroost.database.model.InstanceQuality
 import app.pixroost.library.domain.model.LibraryItem
+import app.pixroost.library.domain.model.LibraryLocation
+import app.pixroost.library.domain.model.LibrarySourceSummary
 import app.pixroost.sources.api.domain.model.MediaQuality
 import app.pixroost.sources.api.domain.model.MediaType
 import app.pixroost.sources.api.domain.model.RemoteRef
@@ -37,7 +41,25 @@ internal object LibraryMappings {
         MediaQuality.UNKNOWN -> InstanceQuality.UNKNOWN
     }
 
-    fun item(asset: AssetEntity, copy: InstanceEntity): LibraryItem = LibraryItem(
+    fun location(row: AssetFeedLocation): LibraryLocation =
+        LibraryLocation(row.sourceId, sourceKind(row.kind), row.title)
+
+    fun sourceSummary(row: AssetFeedSource): LibrarySourceSummary =
+        LibrarySourceSummary(row.sourceId, sourceKind(row.kind), row.title, row.itemCount)
+
+    private fun sourceKind(kind: DbSourceKind): SourceKind = when (kind) {
+        DbSourceKind.DEVICE_GALLERY -> SourceKind.DEVICE_GALLERY
+        DbSourceKind.YANDEX_DISK -> SourceKind.YANDEX_DISK
+        DbSourceKind.DROPBOX -> SourceKind.DROPBOX
+        DbSourceKind.ONEDRIVE -> SourceKind.ONEDRIVE
+        DbSourceKind.WEBDAV -> SourceKind.WEBDAV
+        DbSourceKind.GOOGLE_PHOTOS_PICKER -> SourceKind.GOOGLE_PHOTOS_PICKER
+        DbSourceKind.GOOGLE_TAKEOUT -> SourceKind.GOOGLE_TAKEOUT
+        DbSourceKind.LOCAL_FOLDER -> SourceKind.LOCAL_FOLDER
+        DbSourceKind.PIXROOST_ARCHIVE -> SourceKind.PIXROOST_ARCHIVE
+    }
+
+    fun item(asset: AssetEntity, copy: InstanceEntity, locations: List<LibraryLocation>): LibraryItem = LibraryItem(
         assetId = asset.id,
         type = when (asset.mediaType) {
             DbMediaType.PHOTO -> MediaType.PHOTO
@@ -49,5 +71,6 @@ internal object LibraryMappings {
         height = asset.height,
         durationMillis = asset.durationMs,
         bestCopy = RemoteRef(copy.sourceId, copy.remoteKey, copy.revision),
+        locations = locations,
     )
 }
