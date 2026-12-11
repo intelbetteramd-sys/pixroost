@@ -103,7 +103,8 @@ class FolderMediaSource internal constructor(
         if (ref.sourceId != id) return AppResult.Failure(NotFoundError())
         return appCatching(FolderErrors::map) {
             withContext(dispatchers.io) {
-                val identity = checkNotNull(files.rootIdentity()) { "Preview requires a stable folder identity" }
+                val identity = files.rootIdentity()
+                    ?: throw UnsupportedOperationException("Preview requires a stable folder identity")
                 mutex.withLock { verifyRootIdentity(identity) }
                 val result = read(identity)
                 check(files.rootIdentity() == identity) { "The folder changed while reading a preview" }

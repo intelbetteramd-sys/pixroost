@@ -21,6 +21,8 @@ class PreviewImageLoader(
     resolver: PreviewSourceResolver,
     ioDispatcher: CoroutineDispatcher,
 ) : AutoCloseable {
+    private val access = PreviewAccess(resolver)
+
     private val cache = DiskCache.Builder()
         .directory(cacheDirectory)
         .maxSizeBytes(PreviewDiskCacheConstants.MAX_CACHE_BYTES)
@@ -33,9 +35,9 @@ class PreviewImageLoader(
         .networkCachePolicy(CachePolicy.DISABLED)
         .coroutineContext(ioDispatcher)
         .components {
-            add(PreviewInterceptor(resolver, ioDispatcher))
+            add(PreviewInterceptor(access, ioDispatcher))
             add(Keyer<ResolvedPreview> { data, _ -> data.cacheKey })
-            add(PreviewFetcher.Factory(PreviewDiskCache(cache), ioDispatcher))
+            add(PreviewFetcher.Factory(PreviewDiskCache(cache), access, ioDispatcher))
         }
         .build()
 
