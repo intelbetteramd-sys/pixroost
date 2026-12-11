@@ -20,19 +20,24 @@ internal fun LibraryViewportEffect(
     state: LibraryFeedState,
     grid: LazyGridState,
     onViewport: (LibraryFeedAnchor?) -> Unit,
+    layoutKey: Any? = null,
+    pendingAnchor: LibraryFeedAnchor? = null,
+    onRestoreComplete: () -> Unit = {},
 ) {
     val index = remember(state.groups) { LibraryViewportIndex(state.groups) }
     val report by rememberUpdatedState(onViewport)
+    val restored by rememberUpdatedState(onRestoreComplete)
     var displayedPosition by rememberSaveable { mutableLongStateOf(state.positionVersion) }
-    LaunchedEffect(grid, state.groups, state.positionVersion) {
-        val anchor = state.anchor
+    LaunchedEffect(grid, state.groups, state.positionVersion, layoutKey) {
+        val anchor = pendingAnchor ?: state.anchor
         val target = anchor?.let { index.indexOf(it.cursor.assetId) }
         if (anchor != null && target != null) {
-            grid.scrollToItem(target, anchor.scrollOffset)
+            grid.restoreLibraryAnchor(target, anchor)
         } else if (displayedPosition != state.positionVersion) {
             grid.scrollToItem(if (state.startAtMonth) LibraryGridConstants.HEADER_ITEMS else 0)
         }
         displayedPosition = state.positionVersion
+        restored()
         snapshotFlow { index.anchorAt(grid) }
             .distinctUntilChanged()
             .collect { report(it) }

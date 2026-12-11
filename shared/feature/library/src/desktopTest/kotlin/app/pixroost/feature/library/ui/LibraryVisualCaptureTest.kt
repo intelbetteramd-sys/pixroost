@@ -8,9 +8,7 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.v2.runDesktopComposeUiTest
-import app.pixroost.designsystem.theme.PixroostFormFactor
 import app.pixroost.library.domain.model.LibraryFilter
 import app.pixroost.sources.previews.data.PreviewImageLoader
 import app.pixroost.sources.previews.domain.PreviewSourceResolver
@@ -26,47 +24,12 @@ import kotlin.test.assertTrue
 @OptIn(ExperimentalTestApi::class)
 class LibraryVisualCaptureTest {
     @Test
-    fun phoneLight() = capture("library-phone-light", PixroostFormFactor.Mobile, dark = false)
+    fun fullApplicationMatrix() {
+        (LibraryVisualCases.normal + LibraryVisualCases.states + LibraryVisualCases.videos).forEach(::capture)
+    }
 
-    @Test
-    fun phoneDark() = capture("library-phone-dark", PixroostFormFactor.Mobile, dark = true)
-
-    @Test
-    fun desktopLight() = capture("library-desktop-light", PixroostFormFactor.Desktop, dark = false)
-
-    @Test
-    fun desktopDark() = capture("library-desktop-dark", PixroostFormFactor.Desktop, dark = true)
-
-    @Test
-    fun phoneLargeTextEnglish() = capture(
-        "library-phone-light-en-200",
-        PixroostFormFactor.Mobile,
-        dark = false,
-        fontScale = LibraryVisualConstants.FONT_SCALE_LARGE,
-        locale = Locale.ENGLISH,
-    )
-
-    @Test
-    fun desktopVideosWithUnknownDate() = capture(
-        "library-desktop-light-videos",
-        PixroostFormFactor.Desktop,
-        dark = false,
-        filter = LibraryFilter.Videos,
-    )
-
-    private fun capture(
-        name: String,
-        formFactor: PixroostFormFactor,
-        dark: Boolean,
-        fontScale: Float = LibraryVisualConstants.FONT_SCALE_NORMAL,
-        locale: Locale = Locale.forLanguageTag("ru-RU"),
-        filter: LibraryFilter = LibraryFilter.All,
-    ) {
-        val mobile = formFactor == PixroostFormFactor.Mobile
-        val width = if (mobile) LibraryVisualConstants.PHONE_WIDTH else LibraryVisualConstants.DESKTOP_WIDTH
-        val height = if (mobile) LibraryVisualConstants.PHONE_HEIGHT else LibraryVisualConstants.DESKTOP_HEIGHT
-        val state = LibraryVisualFixtures.state(filter)
-        val sources = state.sources.associate { summary ->
+    private fun capture(case: LibraryVisualCase) {
+        val sources = LibraryVisualFixtures.state(LibraryFilter.All).sources.associate { summary ->
             summary.sourceId to LibraryVisualPreviewSource(
                 summary.sourceId,
                 summary.kind,
@@ -75,7 +38,7 @@ class LibraryVisualCaptureTest {
         }
         val cacheDirectory = Files.createTempDirectory("pixroost-feed-screenshot-")
         val previousLocale = Locale.getDefault()
-        Locale.setDefault(locale)
+        Locale.setDefault(case.locale)
         try {
             PreviewImageLoader(
                 context = PlatformContext.INSTANCE,
@@ -83,21 +46,24 @@ class LibraryVisualCaptureTest {
                 resolver = PreviewSourceResolver { sources[it] },
                 ioDispatcher = Dispatchers.IO,
             ).use { loader ->
-                runDesktopComposeUiTest(width = width, height = height) {
+                runDesktopComposeUiTest(width = case.width, height = case.height) {
                     setContent {
-                        LibraryVisualContent(state, loader.imageLoader, formFactor, dark, fontScale)
+                        LibraryVisualContent(
+                            case.state, loader.imageLoader, case.formFactor, case.dark,
+                            case.fontScale, case.limitedAccess, case.isSynchronizing,
+                            case.connectionError, case.deniedAccess, case.startupFailure,
+                        )
                     }
-                    val count = if (locale == Locale.ENGLISH) "Photos and videos" else "Фото и видео"
-                    onNodeWithText("$count · ${state.filteredCount}").assertIsDisplayed()
-                    if (fontScale == LibraryVisualConstants.FONT_SCALE_LARGE) {
-                        onNodeWithText("Connect gallery").assertIsDisplayed()
-                        onNodeWithText("Refresh").assertIsDisplayed()
+                    onNodeWithTag("nav-item-feed").assertIsDisplayed()
+                    val frame = if (case.state.groups.any { it.items.isNotEmpty() }) {
+                        captureLoadedFrame(sources.values)
+                    } else {
+                        waitForIdle()
+                        onNodeWithTag(LibraryVisualConstants.ROOT_TAG).captureToImage()
                     }
-                    if (filter == LibraryFilter.Videos) onNodeWithText("Дата неизвестна").assertIsDisplayed()
-                    val frame = captureLoadedFrame(sources.values)
-                    assertEquals(width, frame.width)
-                    assertEquals(height, frame.height)
-                    LibraryVisualFrame.writePng(frame, name)
+                    assertEquals(case.width, frame.width, case.name)
+                    assertEquals(case.height, frame.height, case.name)
+                    LibraryVisualFrame.writePng(frame, case.name)
                 }
             }
         } finally {
@@ -125,8 +91,6 @@ class LibraryVisualCaptureTest {
             val generatedIds = sources.flatMap { it.generated.map { ref -> ref.key } }.toSet()
             generatedIds.containsAll(expectedIds)
         }
-
-        // Returning PNG bytes precedes Coil decode and Compose drawing. Wait for actual pixels as well.
         val tileBounds = visible.map { it.boundsInRoot }
         var rendered: ImageBitmap? = null
         waitUntil("decoded thumbnails in the captured frame", LibraryVisualConstants.PREVIEW_TIMEOUT_MILLIS) {

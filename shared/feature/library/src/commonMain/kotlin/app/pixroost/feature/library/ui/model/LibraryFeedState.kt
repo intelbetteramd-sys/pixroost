@@ -20,6 +20,7 @@ data class LibraryFeedState(
     val positionVersion: Long = 0,
     val startAtMonth: Boolean = false,
     val anchor: LibraryFeedAnchor? = null,
+    val selectedColumns: Int? = null,
 ) {
     val filteredCount: Long get() = timeline.sumOf(LibraryTimelineEntry::count)
 }

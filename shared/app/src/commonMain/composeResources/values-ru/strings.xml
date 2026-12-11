@@ -5,4 +5,8 @@
     <string name="nav_devices">Устройства</string>
     <string name="nav_archive">Архив</string>
     <string name="nav_settings">Настройки</string>
+    <string name="nav_storages_label">Хра&#173;ни&#173;ли&#173;ща</string>
+    <string name="nav_cleanup_label">Убор&#173;ка</string>
+    <string name="nav_devices_label">Уст&#173;рой&#173;ства</string>
+    <string name="nav_settings_label">На&#173;строй&#173;ки</string>
 </resources>

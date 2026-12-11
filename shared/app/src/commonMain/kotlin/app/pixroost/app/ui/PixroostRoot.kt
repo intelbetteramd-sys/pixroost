@@ -16,11 +16,15 @@ fun PixroostRoot(
     modifier: Modifier = Modifier,
     sectionContent: @Composable (AppDestination) -> Unit = { PlaceholderScreen(it) },
     feedContent: (@Composable () -> Unit)? = null,
+    feedActions: (@Composable () -> Unit)? = null,
 ) {
     PixroostApp(
         sections = koinInject<AppSections>(),
         platform = koinInject<AppPlatform>(),
         modifier = modifier,
+        appBarActions = { destination ->
+            if (destination == AppDestination.Feed) feedActions?.invoke()
+        },
         sectionContent = { destination ->
             if (destination == AppDestination.Feed && feedContent != null) {
                 feedContent()

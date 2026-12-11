@@ -12,17 +12,23 @@ internal fun appendLibraryGroups(
     val merged = previous.toMutableList()
     val last = merged.removeLastOrNull()
     var date = last?.date
+    var totalCount = last?.totalCount
+    var videoCount = last?.videoCount
     var dayItems = last?.items?.toMutableList() ?: mutableListOf()
     for (group in incoming) {
         val unique = group.items.filter { seen.add(it.assetId) }
+        if (date == group.date) totalCount = group.totalCount ?: totalCount
+        if (date == group.date) videoCount = group.videoCount ?: videoCount
         if (unique.isEmpty()) continue
-        if (date != group.date && dayItems.isNotEmpty()) {
-            merged.add(LibraryDateGroup(date, dayItems))
+        if (date != group.date) {
+            if (dayItems.isNotEmpty()) merged.add(LibraryDateGroup(date, dayItems, totalCount, videoCount))
             dayItems = mutableListOf()
+            totalCount = group.totalCount
+            videoCount = group.videoCount
         }
         date = group.date
         dayItems.addAll(unique)
     }
-    if (dayItems.isNotEmpty()) merged.add(LibraryDateGroup(date, dayItems))
+    if (dayItems.isNotEmpty()) merged.add(LibraryDateGroup(date, dayItems, totalCount, videoCount))
     return merged
 }

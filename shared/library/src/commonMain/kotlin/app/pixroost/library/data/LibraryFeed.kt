@@ -66,8 +66,8 @@ internal class LibraryFeed(private val database: PixroostDatabase) {
         }
 
     private fun segmentStart(monthStart: LocalDate, timeZone: TimeZone, takenAt: Long): Long {
-        val start = LibraryMonthBoundary(monthStart, timeZone)
-        val end = LibraryMonthBoundary(monthStart.plus(1, DateTimeUnit.MONTH), timeZone)
+        val start = LibraryDateBoundary(monthStart, timeZone)
+        val end = LibraryDateBoundary(monthStart.plus(1, DateTimeUnit.MONTH), timeZone)
         val openingRollback = start.rollback
         val closingRollback = end.rollback
         return when {
@@ -82,8 +82,8 @@ internal class LibraryFeed(private val database: PixroostDatabase) {
         timeZone: TimeZone,
         selection: LibraryFeedSelection,
     ): Long {
-        val start = LibraryMonthBoundary(monthStart, timeZone)
-        val end = LibraryMonthBoundary(monthStart.plus(1, DateTimeUnit.MONTH), timeZone)
+        val start = LibraryDateBoundary(monthStart, timeZone)
+        val end = LibraryDateBoundary(monthStart.plus(1, DateTimeUnit.MONTH), timeZone)
         val openingRollback = start.rollback
         val closingRollback = end.rollback
         var bound = end.first
@@ -123,7 +123,9 @@ internal class LibraryFeed(private val database: PixroostDatabase) {
             } else {
                 null
             }
-            LibraryPage(groupByCaptureDate(items, timeZone), next)
+            val groups = groupByCaptureDate(items, timeZone)
+            val counted = LibraryDayCounts(dao, timeZone, selection).attach(groups)
+            LibraryPage(counted, next)
         }
     }
 

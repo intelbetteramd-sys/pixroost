@@ -6,6 +6,7 @@ import app.pixroost.core.result.errorOrNull
 import app.pixroost.feature.library.data.LibraryFeedDataSource
 import app.pixroost.feature.library.ui.model.LibraryFeedAnchor
 import app.pixroost.feature.library.ui.model.LibraryFeedState
+import app.pixroost.feature.library.ui.model.LibraryGridDensity
 import app.pixroost.library.domain.model.LibraryCursor
 import app.pixroost.library.domain.model.LibraryFilter
 import kotlinx.coroutines.CoroutineScope
@@ -71,6 +72,11 @@ class LibraryFeedController(
 
     fun updateViewport(anchor: LibraryFeedAnchor?) {
         scope.launch { mutex.withLock { mutableState.value = state.value.copy(anchor = anchor) } }
+    }
+
+    fun selectDensity(columns: Int) {
+        require(LibraryGridDensity.entries.any { it.columns == columns }) { "Unsupported grid density" }
+        scope.launch { mutex.withLock { mutableState.value = state.value.copy(selectedColumns = columns) } }
     }
 
     fun loadMore() = submit {
@@ -140,6 +146,7 @@ class LibraryFeedController(
                     loading = false,
                     error = null,
                     hasMore = next != null,
+                    selectedColumns = state.value.selectedColumns,
                     today = clock.now().toLocalDateTime(timeZone).date,
                     anchor = if (loaded.positionVersion == state.value.positionVersion) {
                         latest ?: loaded.anchor

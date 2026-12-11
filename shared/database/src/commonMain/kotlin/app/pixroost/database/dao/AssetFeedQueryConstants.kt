@@ -50,6 +50,12 @@ internal object AssetFeedQueryConstants {
         "SELECT COUNT(*) FROM asset WHERE taken_at >= :startTakenAt AND taken_at <= :throughTakenAt AND " +
             MATCHING_ASSET
     const val UNDATED_SUMMARY =
-        "SELECT COUNT(*) AS itemCount, MAX(asset.id) AS newestAssetId FROM asset WHERE $UNDATED_RANGE AND " +
+        "SELECT COUNT(*) AS itemCount, MAX(asset.id) AS newestAssetId, " +
+            "COALESCE(SUM(CASE WHEN media_type = 'VIDEO' THEN 1 ELSE 0 END), 0) AS videoCount " +
+            "FROM asset WHERE $UNDATED_RANGE AND " +
             MATCHING_ASSET
+    const val COUNTS_IN_RANGE =
+        "SELECT COUNT(*) AS totalCount, " +
+            "COALESCE(SUM(CASE WHEN media_type = 'VIDEO' THEN 1 ELSE 0 END), 0) AS videoCount " +
+            "FROM asset WHERE taken_at >= :startTakenAt AND taken_at <= :throughTakenAt AND " + MATCHING_ASSET
 }

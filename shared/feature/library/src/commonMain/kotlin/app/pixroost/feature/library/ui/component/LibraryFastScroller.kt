@@ -1,8 +1,6 @@
 package app.pixroost.feature.library.ui.component
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
@@ -14,19 +12,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
+import app.pixroost.designsystem.theme.PixroostFormFactor
 import app.pixroost.designsystem.theme.PixroostSpacing
 import app.pixroost.designsystem.theme.PixroostTokens
 import app.pixroost.feature.library.resources.Res
@@ -34,7 +25,6 @@ import app.pixroost.feature.library.resources.feed_jump_month
 import app.pixroost.library.domain.model.LibraryTimelineEntry
 import kotlinx.datetime.LocalDate
 import org.jetbrains.compose.resources.stringResource
-import kotlin.math.roundToInt
 
 @Composable
 internal fun LibraryFastScroller(
@@ -42,60 +32,54 @@ internal fun LibraryFastScroller(
     visibleMonth: LocalDate?,
     onJumpMonth: (LocalDate?) -> Unit,
     modifier: Modifier = Modifier,
+    isScrolling: Boolean = false,
 ) {
-    var draggedIndex by remember(timeline) { mutableStateOf<Int?>(null) }
-    var expanded by remember { mutableStateOf(false) }
-    val jump by rememberUpdatedState(onJumpMonth)
-    val index = draggedIndex ?: timeline.indexOfFirst { it.monthStart == visibleMonth }.coerceAtLeast(0)
+    val interaction = remember(timeline) { LibraryFastScrollInteraction() }
+    val index = interaction.draggedIndex ?: timeline.indexOfFirst { it.monthStart == visibleMonth }.coerceAtLeast(0)
     val monthLabel = LibraryDateText.month(timeline[index].monthStart)
     val description = stringResource(Res.string.feed_jump_month)
     val colors = PixroostTokens.colors
     val round = PixroostTokens.shapes.round
+    val desktop = PixroostTokens.formFactor == PixroostFormFactor.Desktop
+    val painted = rememberFastScrollVisibility(desktop, isScrolling, interaction)
+    val handleHeight = if (desktop) LibraryGridConstants.DESKTOP_SCROLLER_HEIGHT else LibraryGridConstants.SCROLLER_HIT
+    val handleWidth = if (desktop) LibraryGridConstants.DESKTOP_SCROLLER_THUMB else LibraryGridConstants.SCROLLER_THUMB
 
     Row(modifier.fillMaxHeight(), verticalAlignment = Alignment.CenterVertically) {
-        if (draggedIndex != null) {
+        if (interaction.draggedIndex != null) {
             Text(
                 monthLabel,
                 Modifier.widthIn(max = LibraryGridConstants.SCROLLER_BUBBLE_MAX_WIDTH)
-                    .background(colors.inverse, PixroostTokens.shapes.plate)
-                    .padding(PixroostSpacing.space8),
+                    .background(colors.inverse, PixroostTokens.shapes.plate).padding(PixroostSpacing.space8),
                 style = PixroostTokens.typography.bodyStrong,
                 color = colors.onInverse,
             )
         }
-        BoxWithConstraints(
-            Modifier.fillMaxHeight().width(LibraryGridConstants.SCROLLER_HIT)
-                .semantics {
-                    contentDescription = description
-                    stateDescription = monthLabel
-                }
-                .clickable(role = Role.Button) { expanded = true }
-                .pointerInput(timeline) {
-                    fun indexAt(y: Float): Int =
-                        ((y / size.height.coerceAtLeast(1)).coerceIn(0f, 1f) * timeline.lastIndex).roundToInt()
-                    detectVerticalDragGestures(
-                        onDragStart = { draggedIndex = indexAt(it.y) },
-                        onVerticalDrag = { change, _ -> draggedIndex = indexAt(change.position.y) },
-                        onDragCancel = { draggedIndex = null },
-                        onDragEnd = {
-                            val target = draggedIndex
-                            draggedIndex = null
-                            if (target != null) jump(timeline[target].monthStart)
-                        },
-                    )
-                },
-        ) {
-            Box(
-                Modifier.align(Alignment.Center).fillMaxHeight().width(LibraryGridConstants.SCROLLER_TRACK)
-                    .background(colors.line, round),
-            )
-            val thumbHeight = LibraryGridConstants.SCROLLER_HIT.coerceAtMost(maxHeight)
-            val offset = (maxHeight - thumbHeight).coerceAtLeast(0.dp) * (index.toFloat() / timeline.lastIndex)
-            Box(
-                Modifier.align(Alignment.TopCenter).offset(y = offset).height(thumbHeight)
-                    .width(LibraryGridConstants.SCROLLER_THUMB).background(colors.primary, round),
+        BoxWithConstraints(Modifier.fillMaxHeight().width(LibraryGridConstants.SCROLLER_HIT)) {
+            val height = handleHeight.coerceAtMost(maxHeight)
+            val fraction = index.toFloat() / timeline.lastIndex.coerceAtLeast(1)
+            val offset = (maxHeight - height).coerceAtLeast(0.dp) * fraction
+            val density = LocalDensity.current
+            if (painted) {
+                Box(
+                    Modifier.align(Alignment.CenterEnd).fillMaxHeight().padding(end = PixroostSpacing.space4)
+                        .width(LibraryGridConstants.SCROLLER_TRACK).background(colors.line, round),
+                )
+                Box(
+                    Modifier.align(Alignment.TopEnd).offset(x = -PixroostSpacing.space4, y = offset).height(height)
+                        .width(handleWidth).background(colors.primary, round),
+                )
+            }
+            val targetOffset = interaction.origin?.let { with(density) { it.toDp() } } ?: offset
+            LibraryFastScrollHandle(
+                interaction, description, monthLabel, painted,
+                offset = with(density) { offset.toPx() },
+                trackHeight = with(density) { maxHeight.toPx() },
+                lastIndex = timeline.lastIndex,
+                onSelect = { onJumpMonth(timeline[it].monthStart) },
+                modifier = Modifier.offset(y = targetOffset).height(height).width(LibraryGridConstants.SCROLLER_HIT),
             ) {
-                LibraryMonthMenu(timeline, expanded, { expanded = false }, onJumpMonth)
+                LibraryMonthMenu(timeline, interaction.expanded, { interaction.expanded = false }, onJumpMonth)
             }
         }
     }

@@ -5,4 +5,9 @@
     <string name="nav_devices">Devices</string>
     <string name="nav_archive">Archive</string>
     <string name="nav_settings">Settings</string>
+    <!-- Navigation materializes a visible hyphen at measured breaks on platforms that omit the soft glyph. -->
+    <string name="nav_storages_label">Stor&#173;ages</string>
+    <string name="nav_cleanup_label">Clean&#173;up</string>
+    <string name="nav_devices_label">De&#173;vi&#173;ces</string>
+    <string name="nav_settings_label">Set&#173;tings</string>
 </resources>

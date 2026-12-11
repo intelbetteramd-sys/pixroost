@@ -67,6 +67,7 @@ class LibraryFeedPositionTest {
                             LibraryFeedRoute(
                                 controller = controller,
                                 thumbnail = { item, modifier -> Spacer(modifier.testTag("media-${item.assetId}")) },
+                                windowWidthDp = 320.dp,
                             )
                         }
                     }

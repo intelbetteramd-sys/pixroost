@@ -11,6 +11,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import app.pixroost.android.library.AndroidLibraryConstants
 import app.pixroost.android.library.AndroidLibraryFeed
+import app.pixroost.android.library.AndroidLibraryFeedActions
 import app.pixroost.android.library.AndroidLibraryViewModel
 import app.pixroost.android.library.GalleryPermissions
 import app.pixroost.app.ui.PixroostRoot
@@ -32,7 +33,10 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         setContent {
-            PixroostRoot(feedContent = { AndroidLibraryFeed(library, ::connectGallery, ::openGallerySettings) })
+            PixroostRoot(
+                feedContent = { AndroidLibraryFeed(library, ::connectGallery, ::openGallerySettings) },
+                feedActions = { AndroidLibraryFeedActions(library, ::connectGallery, ::openGallerySettings) },
+            )
         }
     }
 

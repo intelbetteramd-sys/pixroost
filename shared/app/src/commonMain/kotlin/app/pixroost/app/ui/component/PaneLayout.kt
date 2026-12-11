@@ -1,15 +1,22 @@
 package app.pixroost.app.ui.component
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.PermanentDrawerSheet
-import androidx.compose.material3.PermanentNavigationDrawer
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import app.pixroost.app.navigation.AppDestination
 import app.pixroost.app.navigation.AppSections
+import app.pixroost.designsystem.theme.PixroostSpacing
+import app.pixroost.designsystem.theme.PixroostTokens
 
 /** Computer layout: a permanent left pane with labelled sections and the settings at its end. */
 @Composable
@@ -20,20 +27,22 @@ internal fun PaneLayout(
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
-    PermanentNavigationDrawer(
-        drawerContent = {
-            PermanentDrawerSheet(Modifier.width(NavigationUiConstants.PANE_WIDTH)) {
-                sections.primary.forEach { destination ->
-                    PaneItem(destination, destination == current, onSelect)
-                }
-                Spacer(Modifier.weight(1f))
-                sections.secondary.forEach { destination ->
-                    PaneItem(destination, destination == current, onSelect)
-                }
+    val colors = PixroostTokens.colors
+    Row(modifier.fillMaxSize().background(colors.background)) {
+        Column(
+            Modifier.width(NavigationUiConstants.PANE_WIDTH).fillMaxHeight()
+                .padding(PixroostSpacing.space4),
+        ) {
+            sections.primary.forEach { destination ->
+                PaneItem(destination, destination == current, onSelect)
             }
-        },
-        modifier = modifier.fillMaxSize(),
-    ) {
-        Box(Modifier.fillMaxSize()) { content() }
+            Spacer(Modifier.weight(1f))
+            HorizontalDivider(Modifier.padding(horizontal = PixroostSpacing.space8), color = colors.line)
+            sections.secondary.forEach { destination ->
+                PaneItem(destination, destination == current, onSelect)
+            }
+        }
+        VerticalDivider(color = colors.line)
+        Box(Modifier.weight(1f).fillMaxHeight()) { content() }
     }
 }
