@@ -7,18 +7,17 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.io.RawSource
 import kotlinx.io.asSource
-import java.io.IOException
 import java.nio.ByteBuffer
 import java.nio.channels.Channels
-import java.nio.channels.SeekableByteChannel
 import java.nio.file.Files
-import java.nio.file.InvalidPathException
 import java.nio.file.NoSuchFileException
 import java.nio.file.Path
-import java.security.MessageDigest
 import kotlin.time.Instant
 
 internal class NioFolderFiles(private val id: Long, private val root: Path) : FolderFiles {
+    private val content = NioFolderContent(id, root)
+    private val previews = NioFolderPreviews(root, content)
+
     override suspend fun rootIdentity(): String? = NioFolderBoundary(root, currentCoroutineContext()).rootIdentity
 
     init {
@@ -51,6 +50,7 @@ internal class NioFolderFiles(private val id: Long, private val root: Path) : Fo
             checkDirectory(boundary, path, directory)
         }
         boundary.verifyRoot()
+        previews.invalidate()
         context.ensureActive()
         return FolderSnapshot(boundary.rootIdentity, sorted, coverage)
     }
@@ -75,7 +75,7 @@ internal class NioFolderFiles(private val id: Long, private val root: Path) : Fo
 
                     attributes.isDirectory -> pending.addLast(entry to boundary.directory(entry))
 
-                    attributes.isRegularFile -> mediaFormat(entry)?.let {
+                    attributes.isRegularFile -> content.format(entry)?.let {
                         items.add(scanFile(entry, it, boundary, buffer))
                     }
 
@@ -86,39 +86,13 @@ internal class NioFolderFiles(private val id: Long, private val root: Path) : Fo
         return limited
     }
 
-    override suspend fun open(ref: RemoteRef): RawSource {
-        val context = currentCoroutineContext()
-        context.ensureActive()
-        val path = resolve(ref)
-        val boundary = NioFolderBoundary(root, context)
-        val file = boundary.file(path)
-        if (file.key != ref.key) throw NoSuchFileException(null)
-        val snapshot = NioFolderSnapshots.create(root)
-        var handedOff = false
-        try {
-            val buffer = ByteBuffer.allocate(NioFolderConstants.HASH_BUFFER_BYTES)
-            val hash = Files.newByteChannel(path, NioFolderConstants.READ_NOFOLLOW).use { channel ->
-                verifyAndHash(channel, file, path, boundary, buffer, snapshot)
-            }
-            boundary.verifyRoot()
-            if (ref.revision != null && ref.revision != revision(hash, file.fileId)) {
-                throw NoSuchFileException(null)
-            }
-            snapshot.position(0)
-            val source = Channels.newInputStream(snapshot).asSource()
-            context.ensureActive()
-            handedOff = true
-            return source
-        } finally {
-            if (!handedOff) {
-                try {
-                    snapshot.close()
-                } catch (_: IOException) {
-                    // Preserve the opening failure or cancellation.
-                }
-            }
-        }
-    }
+    override suspend fun open(ref: RemoteRef): RawSource = Channels.newInputStream(content.openSnapshot(ref)).asSource()
+
+    override suspend fun validatePreview(ref: RemoteRef, rootIdentity: String): RemoteRef =
+        previews.validate(ref, rootIdentity)
+
+    override suspend fun thumbnail(ref: RemoteRef, sizePx: Int, rootIdentity: String): ByteArray =
+        previews.thumbnail(ref, sizePx, rootIdentity)
 
     private suspend fun scanFile(
         path: Path,
@@ -128,11 +102,11 @@ internal class NioFolderFiles(private val id: Long, private val root: Path) : Fo
     ): SourceMedia {
         val file = boundary.file(path)
         val hash = Files.newByteChannel(path, NioFolderConstants.READ_NOFOLLOW).use { channel ->
-            verifyAndHash(channel, file, path, boundary, buffer)
+            content.hashVerified(channel, file, path, boundary, buffer)
         }
         val modifiedAt = file.modifiedAt.toInstant()
         return SourceMedia(
-            ref = RemoteRef(id, file.key, revision(hash, file.fileId)),
+            ref = RemoteRef(id, file.key, content.revision(hash, file.fileId)),
             type = format.type,
             fileName = path.fileName.toString(),
             mimeType = format.mimeType,
@@ -142,62 +116,6 @@ internal class NioFolderFiles(private val id: Long, private val root: Path) : Fo
             sha256 = hash,
         )
     }
-
-    private suspend fun verifyAndHash(
-        channel: SeekableByteChannel,
-        file: NioFolderBoundary.File,
-        path: Path,
-        boundary: NioFolderBoundary,
-        buffer: ByteBuffer,
-        destination: SeekableByteChannel? = null,
-    ): String {
-        val context = currentCoroutineContext()
-        if (boundary.file(path) != file || channel.size() != file.size) throw NoSuchFileException(null)
-        val digest = MessageDigest.getInstance(NioFolderConstants.HASH_ALGORITHM)
-        while (true) {
-            context.ensureActive()
-            buffer.clear()
-            if (channel.read(buffer) < 0) break
-            buffer.flip()
-            digest.update(buffer.asReadOnlyBuffer())
-            if (destination != null) {
-                while (buffer.hasRemaining()) {
-                    context.ensureActive()
-                    destination.write(buffer)
-                }
-            }
-        }
-        if (channel.position() != file.size || channel.size() != file.size || boundary.file(path) != file) {
-            throw NoSuchFileException(null)
-        }
-        return digest.digest().toHexString()
-    }
-
-    private fun resolve(ref: RemoteRef): Path {
-        if (ref.sourceId != id) throw NoSuchFileException(null)
-        val path = root.resolve(relativeKey(ref.key))
-        if (mediaFormat(path) == null) throw NoSuchFileException(null)
-        return path
-    }
-
-    private fun relativeKey(key: String): Path {
-        val relative = try {
-            root.fileSystem.getPath(key)
-        } catch (_: InvalidPathException) {
-            throw NoSuchFileException(null)
-        }
-        val rooted = relative.root != null || relative.isAbsolute
-        val traversal = relative.any { it.toString() == "." || it.toString() == ".." }
-        if (rooted || traversal || relative.toString() != key) {
-            throw NoSuchFileException(null)
-        }
-        return relative
-    }
-
-    private fun mediaFormat(path: Path): NioFolderConstants.MediaFormat? =
-        NioFolderConstants.FORMATS[path.fileName.toString().substringAfterLast('.', "").lowercase()]
-
-    private fun revision(hash: String, fileId: String?): String = if (fileId == null) hash else "$hash:$fileId"
 
     private fun checkDirectory(boundary: NioFolderBoundary, path: Path, expected: NioFolderBoundary.Directory) {
         if (boundary.directory(path) != expected) throw NoSuchFileException(null)

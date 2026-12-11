@@ -5,6 +5,7 @@ import app.pixroost.core.result.InvalidCursorError
 import app.pixroost.core.result.NotFoundError
 import app.pixroost.core.result.PermissionDeniedError
 import app.pixroost.core.result.StorageError
+import app.pixroost.core.result.UnsupportedOperationError
 import app.pixroost.sources.api.domain.model.ChangeBatch
 import app.pixroost.sources.api.domain.model.InventoryCoverage
 import app.pixroost.sources.api.domain.model.RemoteRef
@@ -117,12 +118,21 @@ class FolderMediaSourceTest {
     }
 
     @Test
-    fun `unknown root identity produces only accessible inventory without a cursor`() = runTest {
+    fun `unknown root identity keeps inventory and originals accessible while previews are unsupported`() = runTest {
         val files = FolderSourceFake().apply { snapshot = FolderSnapshot(null, emptyList()) }
-        val full = files.source(testScheduler).batch()
+        val source = files.source(testScheduler)
+        val full = source.batch()
         assertEquals(InventoryCoverage.ACCESSIBLE_ONLY, full.coverage)
         assertNull(full.nextCursor)
         assertTrue(full.removed.isEmpty())
+        val ref = RemoteRef(1, "image.jpg", "r1")
+        val unsupported = AppResult.Failure(UnsupportedOperationError())
+        assertEquals(unsupported, source.validatePreview(ref))
+        assertEquals(unsupported, source.thumbnail(ref, 64))
+        val stream = assertIs<AppResult.Success<*>>(source.open(ref)).value as FolderSourceFake.Stream
+        stream.close()
+        assertTrue(stream.closed)
+        assertNull(source.attachedRootIdentity)
     }
 
     @Test

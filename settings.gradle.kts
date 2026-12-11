@@ -90,5 +90,6 @@ include(
     ":shared:sources:api",
     ":shared:sources:gallery",
     ":shared:sources:folder",
+    ":shared:sources:previews",
     ":shared:sources:testing",
 )

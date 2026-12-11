@@ -7,7 +7,6 @@ import android.os.Build
 import android.os.CancellationSignal
 import android.os.ParcelFileDescriptor
 import android.provider.MediaStore
-import app.pixroost.sources.api.domain.model.MediaType
 import app.pixroost.sources.api.domain.model.RemoteRef
 import app.pixroost.sources.api.domain.model.SourceMedia
 import app.pixroost.sources.gallery.data.model.GallerySnapshot
@@ -27,6 +26,7 @@ import kotlin.coroutines.resumeWithException
 class AndroidMediaStoreGateway(context: Context, private val sourceId: Long) : MediaStoreGateway {
     private val context = context.applicationContext
     private val resolver = this.context.contentResolver
+    private val thumbnails = AndroidGalleryThumbnails(resolver)
 
     init {
         require(sourceId > 0) { "Source ID must be positive" }
@@ -67,7 +67,7 @@ class AndroidMediaStoreGateway(context: Context, private val sourceId: Long) : M
         val access = MediaStoreAccess.current(context)
         if (!access.canRead) throw GalleryAccessException()
         val results = mutableListOf<SourceMedia>()
-        for (type in readableTypes()) {
+        for (type in MediaStoreAccess.readableTypes(context)) {
             val selection = if (sinceGeneration != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 "${MediaStore.MediaColumns.GENERATION_MODIFIED} > ?"
             } else {
@@ -88,7 +88,7 @@ class AndroidMediaStoreGateway(context: Context, private val sourceId: Long) : M
     override suspend fun readKeys(volume: GalleryVolume): Set<String> {
         val operationContext = currentCoroutineContext()
         val results = mutableSetOf<String>()
-        for (type in readableTypes()) {
+        for (type in MediaStoreAccess.readableTypes(context)) {
             results += query(
                 MediaStoreKey.collection(volume.name, type),
                 arrayOf(MediaStore.MediaColumns._ID),
@@ -108,7 +108,7 @@ class AndroidMediaStoreGateway(context: Context, private val sourceId: Long) : M
         val key = ref.takeIf { it.sourceId == sourceId }?.key?.let(MediaStoreKey::parse) ?: return null
         val snapshot = snapshot()
         if (!snapshot.access.canRead) throw GalleryAccessException()
-        if (key.type !in readableTypes()) throw GalleryAccessException()
+        MediaStoreAccess.requireReadable(context, key.type)
         val volume = snapshot.volumes.singleOrNull { it.name == key.volume }
         val operationContext = currentCoroutineContext()
         return volume?.let {
@@ -119,6 +119,17 @@ class AndroidMediaStoreGateway(context: Context, private val sourceId: Long) : M
                 check(rows.size <= 1) { "An item query returned multiple rows" }
                 rows.singleOrNull()
             }
+        }
+    }
+
+    override suspend fun thumbnail(ref: RemoteRef, sizePx: Int): ByteArray {
+        val key = ref.takeIf { it.sourceId == sourceId }?.key?.let(MediaStoreKey::parse)
+            ?: throw GalleryMissingException()
+        return guard {
+            MediaStoreAccess.requireReadable(context, key.type)
+            val bytes = thumbnails.load(key, sizePx)
+            MediaStoreAccess.requireReadable(context, key.type)
+            bytes
         }
     }
 
@@ -172,15 +183,6 @@ class AndroidMediaStoreGateway(context: Context, private val sourceId: Long) : M
         MediaStore.getExternalVolumeNames(context)
     } else {
         setOf("external")
-    }
-
-    private fun readableTypes(): List<MediaType> {
-        val access = MediaStoreAccess.current(context)
-        if (!access.canRead) throw GalleryAccessException()
-        return buildList {
-            if (access.images || access.selected) add(MediaType.PHOTO)
-            if (access.videos || access.selected) add(MediaType.VIDEO)
-        }
     }
 
     private suspend fun <T> query(

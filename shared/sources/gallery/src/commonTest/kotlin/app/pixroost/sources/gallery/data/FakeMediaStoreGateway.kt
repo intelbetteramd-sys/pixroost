@@ -42,6 +42,8 @@ internal class FakeMediaStoreGateway : MediaStoreGateway {
     var afterRead: suspend () -> Unit = {}
     var beforeFind: suspend () -> Unit = {}
     var beforeSnapshot: suspend () -> Unit = {}
+    var beforeThumbnail: suspend () -> Unit = {}
+    val thumbnails = mutableListOf<Pair<RemoteRef, Int>>()
 
     private val rows = mutableMapOf<String, MutableMap<String, Row>>()
 
@@ -94,7 +96,14 @@ internal class FakeMediaStoreGateway : MediaStoreGateway {
     override suspend fun find(ref: RemoteRef): SourceMedia? {
         findCalls++
         beforeFind()
+        if (!access.canRead) throw GalleryAccessException()
         return rows.values.firstNotNullOfOrNull { it[ref.key]?.media }
+    }
+
+    override suspend fun thumbnail(ref: RemoteRef, sizePx: Int): ByteArray {
+        thumbnails += ref to sizePx
+        beforeThumbnail()
+        return byteArrayOf(1)
     }
 
     override suspend fun open(ref: RemoteRef): RawSource = TrackingSource().also { opened.add(it) }

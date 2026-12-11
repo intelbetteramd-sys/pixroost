@@ -10,6 +10,7 @@ kotlin {
     sourceSets {
         commonMain.dependencies {
             api(project(":shared:sources:api"))
+            api(project(":shared:sources:previews"))
         }
         getByName("desktopTest").dependencies {
             implementation(libs.kotlinx.coroutines.test)

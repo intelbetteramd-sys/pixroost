@@ -7,16 +7,17 @@ import app.pixroost.core.result.InvalidCursorError
 import app.pixroost.core.result.NotFoundError
 import app.pixroost.core.result.PermissionDeniedError
 import app.pixroost.core.result.StorageError
-import app.pixroost.core.result.UnsupportedOperationError
 import app.pixroost.core.result.appCatching
-import app.pixroost.sources.api.domain.MediaSource
 import app.pixroost.sources.api.domain.model.Capability
 import app.pixroost.sources.api.domain.model.ChangeBatch
 import app.pixroost.sources.api.domain.model.InventoryCoverage
 import app.pixroost.sources.api.domain.model.RemoteRef
 import app.pixroost.sources.api.domain.model.SourceKind
+import app.pixroost.sources.api.domain.model.SourceMedia
 import app.pixroost.sources.api.domain.model.SourceQuota
 import app.pixroost.sources.api.domain.model.SyncCursor
+import app.pixroost.sources.previews.domain.PreviewConstants
+import app.pixroost.sources.previews.domain.PreviewSource
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -33,13 +34,13 @@ class GalleryMediaSource(
     private val gateway: MediaStoreGateway,
     private val dispatchers: DispatcherProvider,
     knownVolumes: Set<String> = emptySet(),
-) : MediaSource {
+) : PreviewSource {
     init {
         require(id > 0) { "Source ID must be positive" }
     }
 
     override val kind: SourceKind = SourceKind.DEVICE_GALLERY
-    override val capabilities: Set<Capability> get() = setOf(Capability.READ, Capability.DELTA)
+    override val capabilities: Set<Capability> get() = setOf(Capability.READ, Capability.DELTA, Capability.THUMBNAILS)
 
     private val scanner = GalleryScanner(id, gateway)
     private val checkpointMutex = Mutex()
@@ -84,7 +85,20 @@ class GalleryMediaSource(
     override suspend fun thumbnail(ref: RemoteRef, sizePx: Int): AppResult<ByteArray> {
         currentCoroutineContext().ensureActive()
         require(sizePx > 0) { "Thumbnail size must be positive" }
-        return AppResult.Failure(UnsupportedOperationError())
+        return appCatching(::mapError) {
+            withContext(dispatchers.io) {
+                val current = findCurrent(ref)
+                val bytes = gateway.thumbnail(current.ref, sizePx.coerceAtMost(PreviewConstants.MAX_SIDE_PX))
+                currentCoroutineContext().ensureActive()
+                if (findCurrent(current.ref) != current) throw GalleryMissingException()
+                check(bytes.isNotEmpty() && bytes.size <= PreviewConstants.MAX_BYTES) { "Invalid preview payload" }
+                bytes
+            }
+        }
+    }
+
+    override suspend fun validatePreview(ref: RemoteRef): AppResult<RemoteRef> = appCatching(::mapError) {
+        withContext(dispatchers.io) { findCurrent(ref).ref }
     }
 
     override suspend fun open(ref: RemoteRef): AppResult<RawSource> {
@@ -96,7 +110,7 @@ class GalleryMediaSource(
         try {
             val result = appCatching(::mapError) {
                 val stream = withContext(dispatchers.io) {
-                    val current = gateway.find(ref)?.takeIf { matches(ref, it.ref) } ?: throw GalleryMissingException()
+                    val current = findCurrent(ref)
                     currentCoroutineContext().ensureActive()
                     val raw = gateway.open(current.ref)
                     opened = raw
@@ -116,6 +130,11 @@ class GalleryMediaSource(
                 }
             }
         }
+    }
+
+    private suspend fun findCurrent(ref: RemoteRef): SourceMedia {
+        if (ref.sourceId != id) throw GalleryMissingException()
+        return gateway.find(ref)?.takeIf { matches(ref, it.ref) } ?: throw GalleryMissingException()
     }
 
     private fun matches(requested: RemoteRef, current: RemoteRef): Boolean =

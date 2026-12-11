@@ -29,6 +29,12 @@ internal class FolderSourceFake : FolderFiles {
 
     override suspend fun rootIdentity(): String? = snapshot.rootIdentity
 
+    override suspend fun validatePreview(ref: RemoteRef, rootIdentity: String): RemoteRef =
+        throw UnsupportedOperationException()
+
+    override suspend fun thumbnail(ref: RemoteRef, sizePx: Int, rootIdentity: String): ByteArray =
+        throw UnsupportedOperationException()
+
     override suspend fun open(ref: RemoteRef): RawSource {
         beforeOpen()
         return Stream().also(streams::add)

@@ -18,6 +18,9 @@ interface MediaStoreGateway {
     /** Looks up the current item and revision by key, even when [ref] carries an older revision. */
     suspend fun find(ref: RemoteRef): SourceMedia?
 
+    /** Reads a bounded PNG for a canonical item key. The source checks the current row on both sides. */
+    suspend fun thumbnail(ref: RemoteRef, sizePx: Int): ByteArray
+
     /** Transfers ownership of a fresh stream to the caller on success. */
     suspend fun open(ref: RemoteRef): RawSource
 }

@@ -9,4 +9,8 @@ internal interface FolderFiles {
     suspend fun scan(): FolderSnapshot
 
     suspend fun open(ref: RemoteRef): RawSource
+
+    suspend fun validatePreview(ref: RemoteRef, rootIdentity: String): RemoteRef
+
+    suspend fun thumbnail(ref: RemoteRef, sizePx: Int, rootIdentity: String): ByteArray
 }

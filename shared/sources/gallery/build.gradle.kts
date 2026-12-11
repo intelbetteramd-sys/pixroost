@@ -6,6 +6,7 @@ kotlin {
     sourceSets {
         commonMain.dependencies {
             api(project(":shared:sources:api"))
+            api(project(":shared:sources:previews"))
         }
         commonTest.dependencies {
             implementation(libs.kotlinx.coroutines.test)
