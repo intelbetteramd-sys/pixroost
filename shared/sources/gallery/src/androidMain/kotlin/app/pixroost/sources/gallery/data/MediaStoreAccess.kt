@@ -4,10 +4,24 @@ import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
+import app.pixroost.sources.api.domain.model.MediaType
 import app.pixroost.sources.gallery.data.model.GalleryAccess
 
 /** Permission state is read afresh, never persisted. UI requests these only after an explicit user action. */
 object MediaStoreAccess {
+    internal fun readableTypes(context: Context): List<MediaType> {
+        val access = current(context)
+        if (!access.canRead) throw GalleryAccessException()
+        return buildList {
+            if (access.images || access.selected) add(MediaType.PHOTO)
+            if (access.videos || access.selected) add(MediaType.VIDEO)
+        }
+    }
+
+    internal fun requireReadable(context: Context, type: MediaType) {
+        if (type !in readableTypes(context)) throw GalleryAccessException()
+    }
+
     fun current(context: Context): GalleryAccess {
         fun granted(permission: String): Boolean =
             context.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED

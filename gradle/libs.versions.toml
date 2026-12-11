@@ -10,6 +10,10 @@ kotlinxCoroutines = "1.11.0"
 kotlinxIo = "0.9.3"
 kotlinxDatetime = "0.7.1"
 kermit = "2.2.0"
+# Coil 3.7 requires Android API 37.1; the project currently compiles against API 37.0.
+coil = "3.6.3"
+# Native test runtime matches coil-core-jvm's skiko-awt dependency.
+skikoForCoil = "0.150.1"
 # Screenshot tests: https://github.com/takahirom/roborazzi
 roborazzi = "1.77.0"
 # Koin 4.2.x and Navigation 3 for Compose Multiplatform 1.2 are stable.
@@ -49,6 +53,7 @@ kotlinx-coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-t
 kotlinx-io-core = { module = "org.jetbrains.kotlinx:kotlinx-io-core", version.ref = "kotlinxIo" }
 kotlinx-datetime = { module = "org.jetbrains.kotlinx:kotlinx-datetime", version.ref = "kotlinxDatetime" }
 kermit = { module = "co.touchlab:kermit", version.ref = "kermit" }
+coil-core = { module = "io.coil-kt.coil3:coil-core", version.ref = "coil" }
 room3-runtime = { module = "androidx.room3:room3-runtime", version.ref = "room3" }
 room3-compiler = { module = "androidx.room3:room3-compiler", version.ref = "room3" }
 room3-testing = { module = "androidx.room3:room3-testing", version.ref = "room3" }
