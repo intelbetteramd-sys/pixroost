@@ -6,14 +6,17 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.test.swipe
@@ -50,7 +53,7 @@ class LibraryScreenTest {
         setContent {
             PixroostTheme(formFactor = PixroostFormFactor.Mobile) {
                 Box(Modifier.size(320.dp, 440.dp)) {
-                    LibraryScreen(state, {}, {}, {}, {}, thumbnail = { item, modifier ->
+                    LibraryScreen(state, {}, {}, {}, {}, windowWidthDp = 320.dp, thumbnail = { item, modifier ->
                         SideEffect { composed.add(item.assetId) }
                         Spacer(modifier.testTag("media-${item.assetId}"))
                     })
@@ -85,17 +88,24 @@ class LibraryScreenTest {
             CompositionLocalProvider(LocalDensity provides density) {
                 PixroostTheme(formFactor = PixroostFormFactor.Mobile) {
                     Box(Modifier.size(280.dp, 440.dp)) {
-                        LibraryScreen(state, {}, {}, { targets.add(it) }, {}, thumbnail = { _, modifier ->
-                            Spacer(modifier)
-                        })
+                        LibraryScreen(
+                            state,
+                            {},
+                            {},
+                            { targets.add(it) },
+                            {},
+                            windowWidthDp = 280.dp,
+                            thumbnail = { _, modifier -> Spacer(modifier) },
+                        )
                     }
                 }
             }
         }
 
         runOnIdle { description }.let { label ->
+            onNodeWithContentDescription(label).performSemanticsAction(SemanticsActions.RequestFocus) { it() }
             onNodeWithContentDescription(label).performTouchInput {
-                swipe(start = topCenter, end = bottomCenter)
+                swipe(start = topCenter, end = Offset(centerX, height * 12f))
             }
         }
         runOnIdle { assertEquals(listOf<LocalDate?>(null), targets) }

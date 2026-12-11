@@ -16,6 +16,22 @@ import kotlin.test.assertNull
 @OptIn(ExperimentalCoroutinesApi::class)
 class LibraryFeedRefreshTest {
     @Test
+    fun `a density selection during a passive refresh remains selected after its result`() = runTest {
+        val pending = CompletableDeferred<LibraryPage>()
+        val data = FakeLibraryFeedDataSource()
+        val controller = LibraryFeedController(data, backgroundScope, TimeZone.UTC)
+        runCurrent()
+        data.readPage = { _, _ -> pending.await() }
+        data.invalidations.emit(Unit)
+        runCurrent()
+        controller.selectDensity(6)
+        runCurrent()
+        pending.complete(FeedTestData.page(FeedTestData.february, 1))
+        runCurrent()
+        assertEquals(6, controller.state.value.selectedColumns)
+    }
+
+    @Test
     fun `a full page inserted before the anchor rebases with one bounded read`() = runTest {
         var newest = 300L
         val data = FakeLibraryFeedDataSource().apply {

@@ -39,10 +39,7 @@ internal fun LibraryTile(
         MediaType.VIDEO -> Res.string.feed_video
         MediaType.LIVE_PHOTO -> Res.string.feed_live_photo
     }
-    val bestId = item.bestCopy.sourceId
-    val locations = remember(item.locations, bestId) {
-        item.locations.distinctBy { it.sourceId }.sortedBy { it.sourceId != bestId }
-    }
+    val locations = remember(item.locations) { LibraryPlaceOrder.sorted(item.locations) }
     val names = locations.map { it.title }.filter { it.isNotBlank() }.distinct()
     val sources = if (names.isEmpty()) stringResource(Res.string.feed_source_unknown) else names.joinToString()
     val description = stringResource(
@@ -51,7 +48,7 @@ internal fun LibraryTile(
         LibraryDateText.day(date),
         sources,
     )
-    val shape = PixroostTokens.shapes.small
+    val shape = libraryThumbnailShape()
     val open = if (onOpen == null) Modifier else Modifier.clickable(role = Role.Button) { onOpen(item) }
     Box(
         modifier = modifier.aspectRatio(1f)
@@ -61,9 +58,14 @@ internal fun LibraryTile(
             .semantics(mergeDescendants = true) { contentDescription = description },
     ) {
         thumbnail(item, Modifier.matchParentSize())
-        if (locations.isNotEmpty()) LibraryTilePlaces(locations, Modifier.padding(PixroostSpacing.space4))
+        if (locations.isNotEmpty()) {
+            LibraryTilePlaces(
+                locations,
+                Modifier.align(Alignment.BottomStart).padding(PixroostSpacing.space4),
+            )
+        }
         if (item.type == MediaType.VIDEO) {
-            LibraryVideoBadge(item.durationMillis, Modifier.align(Alignment.BottomEnd).padding(PixroostSpacing.space4))
+            LibraryVideoBadge(item.durationMillis, Modifier.align(Alignment.TopEnd).padding(PixroostSpacing.space4))
         }
     }
 }

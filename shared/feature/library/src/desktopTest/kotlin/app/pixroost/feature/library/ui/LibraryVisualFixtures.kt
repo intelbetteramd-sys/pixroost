@@ -41,7 +41,13 @@ internal object LibraryVisualFixtures {
     )
 
     private val allGroups = dates.mapIndexed { dayIndex, date ->
-        LibraryDateGroup(date, List(ITEMS_PER_DAY) { index -> item(dayIndex, date, index) })
+        val items = List(ITEMS_PER_DAY) { index -> item(dayIndex, date, index) }
+        LibraryDateGroup(
+            date,
+            items,
+            ITEMS_PER_DAY.toLong(),
+            items.count { it.type == MediaType.VIDEO }.toLong(),
+        )
     }
 
     val photosByReference: Map<RemoteRef, String> = allGroups.flatMap(LibraryDateGroup::items)
@@ -58,7 +64,8 @@ internal object LibraryVisualFixtures {
             LibraryFilter.All -> allGroups
 
             LibraryFilter.Videos -> allGroups.map { group ->
-                group.copy(items = group.items.filter { it.type == MediaType.VIDEO })
+                val items = group.items.filter { it.type == MediaType.VIDEO }
+                group.copy(items = items, totalCount = items.size.toLong(), videoCount = items.size.toLong())
             }
 
             else -> error("Unsupported illustration filter: $filter")

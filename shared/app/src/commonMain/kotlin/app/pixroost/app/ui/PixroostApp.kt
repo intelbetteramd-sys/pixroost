@@ -1,5 +1,6 @@
 package app.pixroost.app.ui
 
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -24,6 +25,8 @@ fun PixroostApp(
     sections: AppSections,
     platform: AppPlatform,
     modifier: Modifier = Modifier,
+    darkTheme: Boolean = isSystemInDarkTheme(),
+    appBarActions: @Composable (AppDestination) -> Unit = {},
     sectionContent: @Composable (AppDestination) -> Unit = { PlaceholderScreen(it) },
 ) {
     val state = rememberNavigationState(sections)
@@ -41,21 +44,34 @@ fun PixroostApp(
             )
         }
     }
+    val actionsHost = remember {
+        movableContentOf { destination: AppDestination, actions: @Composable (AppDestination) -> Unit ->
+            actions(destination)
+        }
+    }
 
     val formFactor = if (platform == AppPlatform.Desktop) PixroostFormFactor.Desktop else PixroostFormFactor.Mobile
-    PixroostTheme(formFactor = formFactor) {
+    PixroostTheme(darkTheme = darkTheme, formFactor = formFactor) {
         BoxWithConstraints(modifier) {
             val content: @Composable () -> Unit = { navigationHost(backStack, sectionContent) }
+            val actions: @Composable () -> Unit = { actionsHost(current, appBarActions) }
             when (NavigationStyle.forWindow(platform, maxWidth.value.toInt())) {
                 NavigationStyle.BottomBar -> BottomBarLayout(
                     sections = sections,
                     current = current,
                     selected = state.selectedPrimary,
                     onSelect = onSelect,
+                    appBarActions = actions,
                     content = content,
                 )
 
-                NavigationStyle.Rail -> RailLayout(sections, current, onSelect, content = content)
+                NavigationStyle.Rail -> RailLayout(
+                    sections,
+                    current,
+                    onSelect,
+                    appBarActions = actions,
+                    content = content,
+                )
 
                 NavigationStyle.Pane -> PaneLayout(sections, current, onSelect, content = content)
             }

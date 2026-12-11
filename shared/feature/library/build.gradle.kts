@@ -24,6 +24,7 @@ kotlin {
             implementation(libs.kotlinx.coroutines.test)
         }
         getByName("desktopTest").dependencies {
+            implementation(project(":shared:app"))
             implementation(libs.compose.ui.test)
             implementation(compose.desktop.currentOs)
         }

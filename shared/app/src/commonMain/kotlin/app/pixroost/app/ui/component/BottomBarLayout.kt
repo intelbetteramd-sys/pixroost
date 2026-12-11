@@ -1,24 +1,27 @@
 package app.pixroost.app.ui.component
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import app.pixroost.app.navigation.AppDestination
 import app.pixroost.app.navigation.AppSections
 import app.pixroost.app.ui.NavigationTestTags
 import app.pixroost.app.ui.sectionTitle
+import app.pixroost.designsystem.theme.PixroostTokens
 
 /**
  * Phone layout: main sections in a bottom bar, the settings in a top row.
@@ -31,27 +34,44 @@ internal fun BottomBarLayout(
     selected: AppDestination,
     onSelect: (AppDestination) -> Unit,
     modifier: Modifier = Modifier,
+    appBarActions: @Composable () -> Unit = {},
     content: @Composable () -> Unit,
 ) {
-    Column(modifier.fillMaxSize().safeDrawingPadding()) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(sectionTitle(current), modifier = Modifier.weight(1f).padding(start = 8.dp))
-            sections.secondary.forEach { destination ->
-                TextButton(
-                    onClick = { onSelect(destination) },
-                    modifier = Modifier.testTag(NavigationTestTags.item(destination)),
-                ) { Text(sectionTitle(destination)) }
-            }
-        }
+    val colors = PixroostTokens.colors
+    val largeText = LocalDensity.current.fontScale >= NavigationUiConstants.LARGE_TEXT_SCALE
+    Column(modifier.fillMaxSize().background(colors.background).safeDrawingPadding()) {
+        SectionAppBar(current, sections, onSelect, actions = appBarActions)
         Column(Modifier.weight(1f)) { content() }
-        NavigationBar {
+        HorizontalDivider(color = colors.line)
+        NavigationBar(
+            modifier = Modifier.heightIn(
+                min = if (largeText) {
+                    NavigationUiConstants.LARGE_TEXT_BOTTOM_BAR_HEIGHT
+                } else {
+                    NavigationUiConstants.BOTTOM_BAR_HEIGHT
+                },
+            ),
+            containerColor = colors.surface,
+        ) {
             sections.primary.forEach { destination ->
+                val active = destination == selected
+                val title = sectionTitle(destination)
                 NavigationBarItem(
-                    selected = destination == selected,
+                    selected = active,
                     onClick = { onSelect(destination) },
-                    icon = { SectionGlyph(destination) },
-                    modifier = Modifier.testTag(NavigationTestTags.item(destination)),
-                    label = { Text(sectionTitle(destination)) },
+                    icon = { SectionGlyph(destination, selected = active) },
+                    modifier = Modifier.testTag(NavigationTestTags.item(destination))
+                        .semantics { contentDescription = title },
+                    label = {
+                        NavigationLabel(destination, active)
+                    },
+                    colors = NavigationBarItemDefaults.colors(
+                        selectedIconColor = colors.onTonal,
+                        selectedTextColor = colors.text,
+                        unselectedIconColor = colors.textSecondary,
+                        unselectedTextColor = colors.textSecondary,
+                        indicatorColor = colors.tonal,
+                    ),
                 )
             }
         }

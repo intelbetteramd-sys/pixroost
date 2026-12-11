@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.Dp
 import app.pixroost.core.result.AppError
 import app.pixroost.feature.library.ui.model.LibraryConnectAction
 import app.pixroost.library.domain.model.LibraryItem
@@ -15,11 +16,13 @@ fun LibraryFeedRoute(
     thumbnail: @Composable (LibraryItem, Modifier) -> Unit,
     modifier: Modifier = Modifier,
     isSynchronizing: Boolean = false,
+    isLimitedAccess: Boolean = false,
     connectionError: AppError? = null,
     connectAction: LibraryConnectAction? = null,
     onConnect: (() -> Unit)? = null,
     onRefresh: (() -> Unit)? = null,
     onOpen: ((LibraryItem) -> Unit)? = null,
+    windowWidthDp: Dp? = null,
 ) {
     val state by controller.state.collectAsState()
     LibraryScreen(
@@ -31,11 +34,14 @@ fun LibraryFeedRoute(
         thumbnail = thumbnail,
         modifier = modifier,
         isSynchronizing = isSynchronizing,
+        isLimitedAccess = isLimitedAccess,
         connectionError = connectionError,
         connectAction = connectAction,
         onConnect = onConnect,
         onRefresh = onRefresh,
         onOpen = onOpen,
         onViewport = controller::updateViewport,
+        onSelectDensity = controller::selectDensity,
+        windowWidthDp = windowWidthDp,
     )
 }

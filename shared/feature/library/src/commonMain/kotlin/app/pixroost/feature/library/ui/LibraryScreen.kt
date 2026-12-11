@@ -3,23 +3,31 @@ package app.pixroost.feature.library.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.pixroost.core.result.AppError
 import app.pixroost.designsystem.theme.PixroostFormFactor
+import app.pixroost.designsystem.theme.PixroostSpacing
 import app.pixroost.designsystem.theme.PixroostTokens
-import app.pixroost.feature.library.ui.component.LibraryFastScroller
+import app.pixroost.feature.library.ui.component.LibraryEmptyState
 import app.pixroost.feature.library.ui.component.LibraryFeedGrid
 import app.pixroost.feature.library.ui.component.LibraryFeedHeader
-import app.pixroost.feature.library.ui.component.LibraryGridConstants
+import app.pixroost.feature.library.ui.component.LibraryGridPresentation
+import app.pixroost.feature.library.ui.component.LibraryTimelineOverlay
 import app.pixroost.feature.library.ui.component.LibraryViewportEffect
-import app.pixroost.feature.library.ui.component.rememberVisibleLibraryMonth
+import app.pixroost.feature.library.ui.component.LibraryViewportIndex
+import app.pixroost.feature.library.ui.component.LibraryWindow
+import app.pixroost.feature.library.ui.component.libraryDensityGesture
+import app.pixroost.feature.library.ui.component.libraryDensitySemantics
+import app.pixroost.feature.library.ui.component.libraryGridPadding
 import app.pixroost.feature.library.ui.model.LibraryConnectAction
 import app.pixroost.feature.library.ui.model.LibraryFeedAnchor
 import app.pixroost.feature.library.ui.model.LibraryFeedState
@@ -37,51 +45,68 @@ fun LibraryScreen(
     thumbnail: @Composable (LibraryItem, Modifier) -> Unit,
     modifier: Modifier = Modifier,
     isSynchronizing: Boolean = false,
+    isLimitedAccess: Boolean = false,
     connectionError: AppError? = null,
     connectAction: LibraryConnectAction? = null,
     onConnect: (() -> Unit)? = null,
     onRefresh: (() -> Unit)? = null,
     onOpen: ((LibraryItem) -> Unit)? = null,
     onViewport: (LibraryFeedAnchor?) -> Unit = {},
+    onSelectDensity: (Int) -> Unit = {},
+    windowWidthDp: Dp? = null,
 ) {
     val grid = rememberLazyGridState()
-    LibraryViewportEffect(state, grid, onViewport)
+    var pendingAnchor by remember { mutableStateOf<LibraryFeedAnchor?>(null) }
 
-    BoxWithConstraints(modifier.fillMaxSize().background(PixroostTokens.colors.background)) {
-        val adaptive = maxWidth >= LibraryGridConstants.ADAPTIVE_WIDTH ||
-            PixroostTokens.formFactor == PixroostFormFactor.Desktop
-        val columns = if (adaptive) {
-            GridCells.Adaptive(LibraryGridConstants.MIN_ADAPTIVE_TILE)
-        } else {
-            GridCells.Fixed(LibraryGridConstants.PHONE_COLUMNS)
-        }
+    val desktop = PixroostTokens.formFactor == PixroostFormFactor.Desktop
+    val background = if (desktop) PixroostTokens.colors.surface else PixroostTokens.colors.background
+    val phone = LibraryWindow.isPhone(windowWidthDp)
+    BoxWithConstraints(modifier.fillMaxSize().background(background)) {
+        val presentation = LibraryGridPresentation.rememberPresentation(
+            phone,
+            desktop,
+            onBeforeChange = { pendingAnchor = LibraryViewportIndex(state.groups).anchorAt(grid) },
+            externalColumns = state.selectedColumns,
+            onSelect = onSelectDensity,
+        )
+        LibraryViewportEffect(state, grid, onViewport, presentation.columns, pendingAnchor) { pendingAnchor = null }
         val showTimeline = state.timeline.size > 1 && state.groups.isNotEmpty()
         LibraryFeedGrid(
             state = state,
-            columns = columns,
+            columns = presentation.columns,
             grid = grid,
             onLoadMore = onLoadMore,
             onRetry = onRetry,
             onOpen = onOpen,
-            modifier = Modifier.fillMaxSize()
-                .padding(end = if (showTimeline) LibraryGridConstants.SCROLLER_HIT else 0.dp),
+            modifier = Modifier.fillMaxSize().libraryDensityGesture(phone, presentation::zoom)
+                .libraryDensitySemantics(presentation),
             thumbnail = thumbnail,
+            contentPadding = libraryGridPadding(phone, desktop),
+            viewportHeight = maxHeight,
+            emptyContent = { emptyModifier ->
+                LibraryEmptyState(
+                    state, { onFilter(LibraryFilter.All) }, onRetry, connectAction, onConnect, emptyModifier,
+                    connectionError = connectionError, onRefresh = onRefresh,
+                    isSynchronizing = isSynchronizing,
+                )
+            },
         ) {
             LibraryFeedHeader(
                 state = state,
                 onFilter = onFilter,
                 isSynchronizing = isSynchronizing,
+                isLimitedAccess = isLimitedAccess,
                 connectionError = connectionError,
                 connectAction = connectAction,
                 onConnect = onConnect,
                 onRefresh = onRefresh,
+                horizontalInset = if (phone) PixroostSpacing.space16 else 0.dp,
             )
         }
         if (showTimeline) {
-            val visibleMonth by rememberVisibleLibraryMonth(state.groups, grid)
-            LibraryFastScroller(
-                timeline = state.timeline,
-                visibleMonth = visibleMonth,
+            LibraryTimelineOverlay(
+                state = state,
+                grid = grid,
                 onJumpMonth = onJumpMonth,
                 modifier = Modifier.align(Alignment.CenterEnd),
             )

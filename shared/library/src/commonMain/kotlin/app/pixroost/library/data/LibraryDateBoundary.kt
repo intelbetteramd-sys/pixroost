@@ -12,10 +12,10 @@ import kotlinx.datetime.toLocalDateTime
 import kotlin.time.Instant
 
 /**
- * A local month normally begins once. A rollback across midnight can briefly return to the previous month.
- * [rollback] records that extra interval of the previous month in epoch milliseconds.
+ * A local date normally begins once. A rollback across midnight can briefly return to the previous date.
+ * [rollback] records that extra interval of the previous date in epoch milliseconds.
  */
-internal class LibraryMonthBoundary(date: LocalDate, timeZone: TimeZone) {
+internal class LibraryDateBoundary(date: LocalDate, timeZone: TimeZone) {
     val first = date.atStartOfDayIn(timeZone).toEpochMilliseconds()
     val rollback: LongRange? = findRollback(date, timeZone)
 

@@ -22,9 +22,9 @@ internal fun LibraryVideoBadge(durationMillis: Long?, modifier: Modifier = Modif
     } ?: stringResource(Res.string.feed_video)
     Text(
         label,
-        modifier = modifier.background(PixroostTokens.colors.inverse, PixroostTokens.shapes.plate)
+        modifier = modifier.background(LibraryThumbnailColors.videoBackground, PixroostTokens.shapes.plate)
             .padding(horizontal = PixroostSpacing.space4),
-        color = PixroostTokens.colors.onInverse,
+        color = LibraryThumbnailColors.background,
         style = PixroostTokens.typography.caption,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,

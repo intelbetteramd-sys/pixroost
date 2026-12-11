@@ -4,6 +4,7 @@
     <string name="feed_contents_count">Фото и видео · %1$d</string>
     <string name="feed_connect_gallery">Подключить галерею</string>
     <string name="feed_add_folder">Добавить папку</string>
+    <string name="feed_open_settings">Открыть настройки</string>
     <string name="feed_refresh">Обновить</string>
     <string name="feed_syncing">Обновляем ленту…</string>
     <string name="feed_connection_error">Не удалось обновить источник.</string>
@@ -11,12 +12,23 @@
     <string name="feed_permission_error">Нужен доступ к источнику.</string>
     <string name="feed_loading">Загружаем фото и видео…</string>
     <string name="feed_read_error">Не удалось загрузить ленту.</string>
+    <string name="feed_restart_after_error">Не удалось открыть хранилище ленты. Закройте приложение и откройте его снова.</string>
     <string name="feed_retry">Повторить</string>
     <string name="feed_empty">Здесь пока нет фото и видео.</string>
+    <string name="feed_empty_title">Здесь будут ваши фото</string>
+    <string name="feed_no_photos_title">Фото пока нет</string>
+    <string name="feed_empty_filter_title">По фильтру ничего не найдено</string>
+    <string name="feed_read_error_title">Не удалось загрузить фото</string>
+    <string name="feed_empty_sources">Подключите источник, чтобы видеть его фото и видео в ленте.</string>
+    <string name="feed_empty_connected">В подключённых источниках пока нет фото и видео.</string>
+    <string name="feed_no_access">Разрешите доступ к фото, чтобы видеть их в ленте.</string>
+    <string name="feed_source_unavailable">Не удалось прочитать подключённый источник. Проверьте подключение и повторите.</string>
     <string name="feed_empty_filter">По этому фильтру ничего не найдено.</string>
     <string name="feed_jump_month">Перейти к месяцу</string>
     <string name="feed_today">Сегодня</string>
-    <string name="feed_yesterday">Вчера</string>
+    <string name="feed_yesterday">Вчера, %1$s</string>
+    <string name="feed_day_month">%1$d %2$s</string>
+    <string name="feed_current_year_date">%1$s, %2$s</string>
     <string name="feed_date_unknown">Дата неизвестна</string>
     <string name="feed_date">%1$d %2$s %3$d</string>
     <string name="feed_month">%1$s %2$d</string>
@@ -25,6 +37,41 @@
     <string name="feed_video">Видео</string>
     <string name="feed_source_unknown">Источник неизвестен</string>
     <string name="feed_asset_description">%1$s, %2$s, %3$s</string>
+    <string name="feed_actions">Действия с лентой</string>
+    <string name="feed_density">Плотность сетки</string>
+    <string name="feed_density_columns">%1$d в ряд</string>
+    <string name="feed_density_increase">Крупнее превью</string>
+    <string name="feed_density_decrease">Мельче превью</string>
+    <string name="feed_reset_filter">Показать все фото</string>
+    <string name="feed_limited_access">Видны только выбранные вами фото. Добавляйте новые снимки, чтобы видеть их в ленте.</string>
+    <string name="feed_select_more">Выбрать ещё фото</string>
+    <plurals name="feed_item_count">
+        <item quantity="one">%1$d объект</item>
+        <item quantity="few">%1$d объекта</item>
+        <item quantity="many">%1$d объектов</item>
+        <item quantity="other">%1$d объекта</item>
+    </plurals>
+    <plurals name="feed_photos">
+        <item quantity="one">%1$d фото</item>
+        <item quantity="few">%1$d фото</item>
+        <item quantity="many">%1$d фото</item>
+        <item quantity="other">%1$d фото</item>
+    </plurals>
+    <plurals name="feed_videos">
+        <item quantity="one">%1$d видео</item>
+        <item quantity="few">%1$d видео</item>
+        <item quantity="many">%1$d видео</item>
+        <item quantity="other">%1$d видео</item>
+    </plurals>
+    <string-array name="feed_weekdays">
+        <item>понедельник</item>
+        <item>вторник</item>
+        <item>среда</item>
+        <item>четверг</item>
+        <item>пятница</item>
+        <item>суббота</item>
+        <item>воскресенье</item>
+    </string-array>
     <string-array name="feed_months">
         <item>Январь</item>
         <item>Февраль</item>

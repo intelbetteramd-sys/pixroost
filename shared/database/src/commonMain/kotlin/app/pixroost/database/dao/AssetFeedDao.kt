@@ -62,4 +62,12 @@ interface AssetFeedDao {
 
     @Query(AssetFeedQueryConstants.UNDATED_SUMMARY)
     suspend fun getUndatedSummary(filter: AssetFeedFilter, sourceId: Long?): AssetFeedUndated
+
+    @Query(AssetFeedQueryConstants.COUNTS_IN_RANGE)
+    suspend fun getCountsInRange(
+        startTakenAt: Long,
+        throughTakenAt: Long,
+        filter: AssetFeedFilter,
+        sourceId: Long?,
+    ): AssetFeedCounts
 }

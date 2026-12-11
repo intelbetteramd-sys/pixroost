@@ -1,9 +1,11 @@
 package app.pixroost.feature.library.ui.component
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -23,23 +25,21 @@ import app.pixroost.library.domain.model.LibraryLocation
 @Composable
 internal fun LibraryTilePlaces(locations: List<LibraryLocation>, modifier: Modifier = Modifier) {
     val style = PixroostTokens.typography.caption
-    val colors = PixroostTokens.colors
     val measure = rememberTextMeasurer()
     val density = LocalDensity.current
     val gap = LibraryGridConstants.TILE_GAP
     val badgePadding = PixroostSpacing.space4
 
     BoxWithConstraints(modifier) {
-        val visible = (minOf(locations.size, LibraryGridConstants.MAX_SOURCE_MARKS) downTo 0).first { count ->
-            val hidden = locations.size - count
-            val badgeWidth = if (hidden == 0) {
-                0.dp
-            } else {
-                val measured = measure.measure("+$hidden", style = style, maxLines = 1).size.width
-                with(density) { measured.toDp() } + badgePadding * 2
+        val visible = with(density) {
+            LibraryPlaceLayout.icons(
+                locations.size,
+                maxWidth.toPx(),
+                LibraryGridConstants.SOURCE_MARK_SIZE.toPx(),
+                gap.toPx(),
+            ) { hidden ->
+                measure.measure("+$hidden", style = style, maxLines = 1).size.width + badgePadding.toPx() * 2
             }
-            val gaps = if (hidden == 0) (count - 1).coerceAtLeast(0) else count
-            count == 0 || LibraryGridConstants.SOURCE_MARK_SIZE * count + gap * gaps + badgeWidth <= maxWidth
         }
         Row(horizontalArrangement = Arrangement.spacedBy(gap), verticalAlignment = Alignment.CenterVertically) {
             locations.take(visible).forEach { SourceMark(kind = it.kind.feedSourceMark(), thumbnail = true) }
@@ -48,9 +48,11 @@ internal fun LibraryTilePlaces(locations: List<LibraryLocation>, modifier: Modif
                 Text(
                     "+$hidden",
                     modifier = Modifier.clearAndSetSemantics { hideFromAccessibility() }
-                        .background(colors.inverse, PixroostTokens.shapes.plate)
+                        .heightIn(min = LibraryGridConstants.SOURCE_MARK_SIZE)
+                        .background(LibraryThumbnailColors.background, PixroostTokens.shapes.round)
+                        .border(1.dp, LibraryThumbnailColors.outline, PixroostTokens.shapes.round)
                         .padding(horizontal = badgePadding),
-                    color = colors.onInverse,
+                    color = LibraryThumbnailColors.ink,
                     style = style,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
