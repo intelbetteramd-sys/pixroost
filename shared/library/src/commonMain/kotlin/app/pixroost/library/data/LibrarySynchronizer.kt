@@ -60,7 +60,7 @@ internal class LibrarySynchronizer(private val index: LibraryIndex, private val 
         val checkpoint = last.nextCursor.takeIf { completeCoverage }
         val syncedAt = clock.now().toEpochMilliseconds()
         when (last.mode) {
-            SyncMode.FULL -> index.finishFull(source, seenKeys.takeIf { completeCoverage }, checkpoint, syncedAt)
+            SyncMode.FULL -> index.finishFull(source, seenKeys, checkpoint, syncedAt, completeCoverage)
             SyncMode.DELTA -> index.finishDelta(source, deltas, checkpoint, seenAt, syncedAt, completeCoverage)
         }
     }

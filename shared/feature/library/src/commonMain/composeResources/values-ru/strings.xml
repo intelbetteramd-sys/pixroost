@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="feed_title">Лента</string>
+    <string name="feed_contents_count">Фото и видео · %1$d</string>
+    <string name="feed_connect_gallery">Подключить галерею</string>
+    <string name="feed_add_folder">Добавить папку</string>
+    <string name="feed_refresh">Обновить</string>
+    <string name="feed_syncing">Обновляем ленту…</string>
+    <string name="feed_connection_error">Не удалось обновить источник.</string>
+    <string name="feed_network_error">Нет связи с источником.</string>
+    <string name="feed_permission_error">Нужен доступ к источнику.</string>
+    <string name="feed_loading">Загружаем фото и видео…</string>
+    <string name="feed_read_error">Не удалось загрузить ленту.</string>
+    <string name="feed_retry">Повторить</string>
+    <string name="feed_empty">Здесь пока нет фото и видео.</string>
+    <string name="feed_empty_filter">По этому фильтру ничего не найдено.</string>
+    <string name="feed_jump_month">Перейти к месяцу</string>
+    <string name="feed_today">Сегодня</string>
+    <string name="feed_yesterday">Вчера</string>
+    <string name="feed_date_unknown">Дата неизвестна</string>
+    <string name="feed_date">%1$d %2$s %3$d</string>
+    <string name="feed_month">%1$s %2$d</string>
+    <string name="feed_photo">Фото</string>
+    <string name="feed_live_photo">Живое фото</string>
+    <string name="feed_video">Видео</string>
+    <string name="feed_source_unknown">Источник неизвестен</string>
+    <string name="feed_asset_description">%1$s, %2$s, %3$s</string>
+    <string-array name="feed_months">
+        <item>Январь</item>
+        <item>Февраль</item>
+        <item>Март</item>
+        <item>Апрель</item>
+        <item>Май</item>
+        <item>Июнь</item>
+        <item>Июль</item>
+        <item>Август</item>
+        <item>Сентябрь</item>
+        <item>Октябрь</item>
+        <item>Ноябрь</item>
+        <item>Декабрь</item>
+    </string-array>
+    <string-array name="feed_months_day">
+        <item>января</item>
+        <item>февраля</item>
+        <item>марта</item>
+        <item>апреля</item>
+        <item>мая</item>
+        <item>июня</item>
+        <item>июля</item>
+        <item>августа</item>
+        <item>сентября</item>
+        <item>октября</item>
+        <item>ноября</item>
+        <item>декабря</item>
+    </string-array>
+</resources>

@@ -22,15 +22,24 @@ val ktlintStyle = mapOf("ktlint_code_style" to "intellij_idea")
 
 spotless {
     kotlin {
-        target("**/*.kt")
-        targetExclude("**/build/**")
+        // Exclude generated directories during traversal, before KSP can recreate them in parallel.
+        target(
+            fileTree(rootDir) {
+                include("**/*.kt")
+                exclude("**/build/**", "**/.gradle/**")
+            },
+        )
         ktlint(libs.versions.ktlint.get())
             .editorConfigOverride(ktlintStyle)
             .customRuleSets(listOf("io.nlopez.compose.rules:ktlint:${libs.versions.composeRules.get()}"))
     }
     kotlinGradle {
-        target("**/*.kts")
-        targetExclude("**/build/**")
+        target(
+            fileTree(rootDir) {
+                include("**/*.kts")
+                exclude("**/build/**", "**/.gradle/**")
+            },
+        )
         ktlint(libs.versions.ktlint.get()).editorConfigOverride(ktlintStyle)
     }
 }

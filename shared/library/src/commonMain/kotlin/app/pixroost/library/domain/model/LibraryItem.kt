@@ -13,4 +13,5 @@ data class LibraryItem(
     val height: Int?,
     val durationMillis: Long?,
     val bestCopy: RemoteRef,
+    val locations: List<LibraryLocation> = emptyList(),
 )

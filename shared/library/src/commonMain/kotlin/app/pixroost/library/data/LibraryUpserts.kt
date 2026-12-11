@@ -14,7 +14,7 @@ internal class LibraryUpserts(
     private val instances: InstanceDao,
     private val instanceIndex: InstanceIndexDao,
 ) {
-    suspend fun apply(media: SourceMedia, seenAt: Long, affectedAssets: MutableSet<Long>) {
+    suspend fun apply(media: SourceMedia, seenAt: Long, affectedAssets: MutableSet<Long>, deferVisibility: Boolean) {
         val previous = instances.findBySourceAndKey(media.ref.sourceId, media.ref.key)
         val oldAsset = previous?.let { checkNotNull(assets.getById(it.assetId)) }
         val reportedSha = parseReportedHex(media.sha256, LibraryConstants.SHA256_HEX_LENGTH)
@@ -45,6 +45,8 @@ internal class LibraryUpserts(
             state = InstanceState.PRESENT,
             verifiedAt = verified?.verifiedAt,
             lastSeenAt = seenAt,
+            // A replayed FULL page preserves the published mask until the full stream succeeds.
+            isAccessible = !deferVisibility || previous?.isAccessible != false,
         )
         if (previous == null) instances.insert(copy) else instances.update(copy)
         affectedAssets.add(assetId)

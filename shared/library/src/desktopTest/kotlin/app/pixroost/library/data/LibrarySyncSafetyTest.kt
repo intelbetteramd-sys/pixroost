@@ -53,7 +53,7 @@ class LibrarySyncSafetyTest {
     }
 
     @Test
-    fun `limited earlier full page prevents final reconciliation and checkpoint`() = runTest {
+    fun `limited earlier full page updates visibility without establishing absence or checkpoint`() = runTest {
         val source = fixture.connect()
         val other = fixture.connect()
         fixture.full(source, fixture.media(source, "known"))
@@ -71,7 +71,9 @@ class LibrarySyncSafetyTest {
 
         assertIs<AppResult.Success<Unit>>(fixture.library.synchronize(fixture.fake(source, null to pages)))
         assertNull(fixture.database.sourceDao().getById(source)?.syncCursor)
-        assertEquals(setOf("known", "visible", "other"), fixture.keys().toSet())
+        assertEquals(setOf("visible", "other"), fixture.keys().toSet())
+        assertEquals(InstanceState.PRESENT, fixture.copy(source, "known").state)
+        assertFalse(fixture.copy(source, "known").isAccessible)
 
         fixture.full(source)
         assertEquals(InstanceState.MISSING, fixture.copy(source, "known").state)

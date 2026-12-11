@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="feed_title">Feed</string>
+    <string name="feed_contents_count">Photos and videos · %1$d</string>
+    <string name="feed_connect_gallery">Connect gallery</string>
+    <string name="feed_add_folder">Add folder</string>
+    <string name="feed_refresh">Refresh</string>
+    <string name="feed_syncing">Updating library…</string>
+    <string name="feed_connection_error">Couldn’t update the source.</string>
+    <string name="feed_network_error">Couldn’t reach the source.</string>
+    <string name="feed_permission_error">Access to the source is required.</string>
+    <string name="feed_loading">Loading photos and videos…</string>
+    <string name="feed_read_error">Couldn’t load the library.</string>
+    <string name="feed_retry">Try again</string>
+    <string name="feed_empty">No photos or videos yet.</string>
+    <string name="feed_empty_filter">No photos or videos match this filter.</string>
+    <string name="feed_jump_month">Jump to month</string>
+    <string name="feed_today">Today</string>
+    <string name="feed_yesterday">Yesterday</string>
+    <string name="feed_date_unknown">Date unknown</string>
+    <string name="feed_date">%2$s %1$d, %3$d</string>
+    <string name="feed_month">%1$s %2$d</string>
+    <string name="feed_photo">Photo</string>
+    <string name="feed_live_photo">Live Photo</string>
+    <string name="feed_video">Video</string>
+    <string name="feed_source_unknown">Source unknown</string>
+    <string name="feed_asset_description">%1$s, %2$s, %3$s</string>
+    <string-array name="feed_months">
+        <item>January</item>
+        <item>February</item>
+        <item>March</item>
+        <item>April</item>
+        <item>May</item>
+        <item>June</item>
+        <item>July</item>
+        <item>August</item>
+        <item>September</item>
+        <item>October</item>
+        <item>November</item>
+        <item>December</item>
+    </string-array>
+    <string-array name="feed_months_day">
+        <item>January</item>
+        <item>February</item>
+        <item>March</item>
+        <item>April</item>
+        <item>May</item>
+        <item>June</item>
+        <item>July</item>
+        <item>August</item>
+        <item>September</item>
+        <item>October</item>
+        <item>November</item>
+        <item>December</item>
+    </string-array>
+</resources>

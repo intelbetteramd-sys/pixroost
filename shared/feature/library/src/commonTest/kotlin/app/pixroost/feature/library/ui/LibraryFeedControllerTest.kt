@@ -1,0 +1,105 @@
+package app.pixroost.feature.library.ui
+
+import app.pixroost.core.result.UnexpectedError
+import app.pixroost.library.domain.model.LibraryCursor
+import app.pixroost.library.domain.model.LibraryFilter
+import app.pixroost.library.domain.model.LibraryPage
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.TimeZone
+import kotlin.coroutines.Continuation
+import kotlin.coroutines.resume
+import kotlin.coroutines.suspendCoroutine
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertIs
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class LibraryFeedControllerTest {
+    @Test
+    fun `loads one append at a time and merges a day across pages`() = runTest {
+        val cursor = LibraryCursor(null, 1)
+        val append = CompletableDeferred<LibraryPage>()
+        val data = FakeLibraryFeedDataSource().apply {
+            readPage = { after, _ ->
+                if (after == null) FeedTestData.page(FeedTestData.february, 1, next = cursor) else append.await()
+            }
+        }
+        val controller = LibraryFeedController(data, backgroundScope, TimeZone.UTC)
+        runCurrent()
+        assertEquals(50_000L, controller.state.value.totalCount)
+        assertTrue(controller.state.value.hasMore)
+        repeat(3) { controller.loadMore() }
+        runCurrent()
+        assertEquals(listOf(null, cursor), data.pageCalls.map { it.cursor })
+        assertTrue(data.pageCalls.all { it.pageSize in 1..200 && it.timeZone == TimeZone.UTC })
+
+        append.complete(FeedTestData.page(FeedTestData.february, 1, 2))
+        runCurrent()
+        assertEquals(listOf(1L, 2L), controller.state.value.groups.single().items.map { it.assetId })
+        assertFalse(controller.state.value.hasMore)
+    }
+
+    @Test
+    fun `changing filter replaces the window even if an old append returns after cancellation`() = runTest {
+        var oldRead: Continuation<LibraryPage>? = null
+        val data = FakeLibraryFeedDataSource().apply {
+            readPage = { cursor, query ->
+                when {
+                    cursor != null -> suspendCoroutine { oldRead = it }
+                    query.filter == LibraryFilter.Videos -> FeedTestData.page(FeedTestData.january, 3)
+                    else -> FeedTestData.page(FeedTestData.february, 1, next = LibraryCursor(null, 1))
+                }
+            }
+        }
+        val controller = LibraryFeedController(data, backgroundScope, TimeZone.UTC)
+        runCurrent()
+        controller.loadMore()
+        runCurrent()
+        controller.selectFilter(LibraryFilter.Videos)
+        runCurrent()
+        assertNotNull(oldRead).resume(FeedTestData.page(FeedTestData.february, 2))
+        runCurrent()
+        assertEquals(LibraryFilter.Videos, controller.state.value.filter)
+        assertEquals(3L, controller.state.value.groups.single().items.single().assetId)
+        assertNull(controller.state.value.error)
+        assertNull(data.pageCalls.last().cursor)
+    }
+
+    @Test
+    fun `retry and invalidation read the selected undated window without moving its position`() = runTest {
+        val data = FakeLibraryFeedDataSource().apply {
+            readMonth = { error("Temporary read failure") }
+        }
+        val controller = LibraryFeedController(data, backgroundScope, TimeZone.UTC)
+        runCurrent()
+        controller.jumpToMonth(null)
+        runCurrent()
+        assertIs<UnexpectedError>(controller.state.value.error)
+
+        data.readMonth = { FeedTestData.page(null, 2) }
+        controller.retry()
+        runCurrent()
+        assertEquals(listOf<LocalDate?>(null, null), data.seekCalls)
+        assertEquals(1, data.pageCalls.size)
+        assertEquals(data.timeline, controller.state.value.timeline)
+        assertNull(controller.state.value.groups.single().date)
+        assertNull(controller.state.value.error)
+        assertTrue(controller.state.value.startAtMonth)
+
+        val positionAfterSeek = controller.state.value.positionVersion
+        data.invalidations.emit(Unit)
+        runCurrent()
+        assertEquals(1, data.pageCalls.size)
+        assertEquals(listOf<LocalDate?>(null, null, null), data.seekCalls)
+        assertNull(controller.state.value.groups.single().date)
+        assertEquals(positionAfterSeek, controller.state.value.positionVersion)
+    }
+}
