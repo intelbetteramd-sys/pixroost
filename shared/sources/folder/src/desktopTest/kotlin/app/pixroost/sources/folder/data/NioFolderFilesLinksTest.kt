@@ -113,13 +113,19 @@ class NioFolderFilesLinksTest {
     }
 
     private fun createJunction(path: Path, target: Path) {
+        require(
+            listOf(path, target).all { entry ->
+                entry.isAbsolute && entry == entry.normalize() &&
+                    entry.toString().none { it == '"' || it == '\r' || it == '\n' }
+            },
+        )
+        // Quoted environment expansion keeps fixture paths out of command syntax; /v:off preserves literal '!'.
         val command = ProcessBuilder(
-            "powershell.exe",
-            "-NoProfile",
-            "-NonInteractive",
-            "-Command",
-            "\$ErrorActionPreference = 'Stop'; New-Item -ItemType Junction " +
-                "-Path \$env:PIXROOST_TEST_JUNCTION -Target \$env:PIXROOST_TEST_TARGET | Out-Null",
+            "cmd.exe",
+            "/d",
+            "/v:off",
+            "/c",
+            "mklink /J \"%PIXROOST_TEST_JUNCTION%\" \"%PIXROOST_TEST_TARGET%\"",
         )
         command.environment()["PIXROOST_TEST_JUNCTION"] = path.toString()
         command.environment()["PIXROOST_TEST_TARGET"] = target.toString()
