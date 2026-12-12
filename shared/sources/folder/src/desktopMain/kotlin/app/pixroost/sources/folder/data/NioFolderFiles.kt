@@ -12,10 +12,12 @@ import java.nio.channels.Channels
 import java.nio.file.Files
 import java.nio.file.NoSuchFileException
 import java.nio.file.Path
+import kotlin.coroutines.CoroutineContext
 import kotlin.time.Instant
 
 internal class NioFolderFiles(private val id: Long, private val root: Path) : FolderFiles {
     private val content = NioFolderContent(id, root)
+    private val originals = NioFolderOriginals(root, content)
     private val previews = NioFolderPreviews(root, content)
 
     override suspend fun rootIdentity(): String? = NioFolderBoundary(root, currentCoroutineContext()).rootIdentity
@@ -87,6 +89,16 @@ internal class NioFolderFiles(private val id: Long, private val root: Path) : Fo
     }
 
     override suspend fun open(ref: RemoteRef): RawSource = Channels.newInputStream(content.openSnapshot(ref)).asSource()
+
+    override suspend fun validateOriginal(ref: RemoteRef, maxBytes: Long, rootIdentity: String): RemoteRef =
+        originals.validate(ref, maxBytes, rootIdentity)
+
+    override suspend fun openOriginal(
+        ref: RemoteRef,
+        maxBytes: Long,
+        rootIdentity: String,
+        readerContext: CoroutineContext,
+    ): RawSource = originals.open(ref, maxBytes, rootIdentity, readerContext)
 
     override suspend fun validatePreview(ref: RemoteRef, rootIdentity: String): RemoteRef =
         previews.validate(ref, rootIdentity)

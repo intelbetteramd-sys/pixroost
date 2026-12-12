@@ -38,7 +38,12 @@ internal class AndroidLibraryViewModel(private val application: Application) : A
     }
 
     fun onPause() {
+        runtime?.photo?.pause()
         permissionState.update { it.copy(canShowPreviews = false) }
+    }
+
+    fun onOriginalPermissionResult() {
+        updatePermission()
     }
 
     fun onPermissionResult() {

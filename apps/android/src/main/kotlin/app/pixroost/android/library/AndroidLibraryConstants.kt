@@ -5,4 +5,5 @@ internal object AndroidLibraryConstants {
     const val REFRESH_DEBOUNCE_MILLIS = 300L
     const val PERMISSIONS_PREFERENCES = "library-permissions"
     const val PERMISSIONS_REQUESTED = "gallery-requested"
+    const val ORIGINAL_PERMISSION_REQUESTED = "original-requested"
 }

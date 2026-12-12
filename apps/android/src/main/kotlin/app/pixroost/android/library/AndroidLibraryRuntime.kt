@@ -9,10 +9,12 @@ import app.pixroost.core.result.StorageError
 import app.pixroost.core.result.appCatching
 import app.pixroost.database.applyPixroostDefaults
 import app.pixroost.database.pixroostDatabaseBuilder
+import app.pixroost.feature.library.data.OriginalPhotoLoader
 import app.pixroost.feature.library.data.RepositoryLibraryDetailsDataSource
 import app.pixroost.feature.library.data.RepositoryLibraryFeedDataSource
 import app.pixroost.feature.library.ui.LibraryDetailsController
 import app.pixroost.feature.library.ui.LibraryFeedController
+import app.pixroost.feature.library.ui.LibraryPhotoController
 import app.pixroost.sources.gallery.data.GalleryMediaSource
 import app.pixroost.sources.previews.data.PreviewImageLoader
 import kotlinx.coroutines.CoroutineScope
@@ -39,6 +41,12 @@ internal class AndroidLibraryRuntime(private val application: Application) {
         dispatchers.io,
     )
     val imageLoader get() = loader.imageLoader
+    private val originals = OriginalPhotoLoader(connections.resolver, dispatchers.io)
+    val photo = LibraryPhotoController(
+        connections.repository::observeOriginal,
+        originals::load,
+        CoroutineScope(owner + dispatchers.default),
+    )
     val details = LibraryDetailsController(
         RepositoryLibraryDetailsDataSource(connections.repository),
         CoroutineScope(owner + dispatchers.default),

@@ -1,15 +1,19 @@
 package app.pixroost.library.data
 
+import androidx.room3.withReadTransaction
 import app.pixroost.core.result.AppResult
 import app.pixroost.database.PixroostDatabase
 import app.pixroost.library.domain.model.LibraryAssetDetails
 import app.pixroost.library.domain.model.LibraryCursor
+import app.pixroost.library.domain.model.LibraryOriginal
 import app.pixroost.library.domain.model.LibraryPage
 import app.pixroost.library.domain.model.LibraryQuery
 import app.pixroost.library.domain.model.LibrarySourceSummary
 import app.pixroost.library.domain.model.LibraryTimelineEntry
 import app.pixroost.sources.api.domain.MediaSource
+import app.pixroost.sources.api.domain.model.RemoteRef
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -60,6 +64,20 @@ class LibraryRepository(private val database: PixroostDatabase, clock: Clock) {
 
     /** Observes a consistent indexed snapshot of one asset, or null when the asset is absent. */
     fun observeDetails(assetId: Long): Flow<LibraryAssetDetails?> = observeInvalidation().map { details.read(assetId) }
+
+    /** Observes the first eligible pinned original in instance ID order, or null when none is indexed. */
+    fun observeOriginal(assetId: Long): Flow<LibraryOriginal?> = observeInvalidation().map {
+        database.withReadTransaction {
+            database.instanceIndexDao().getAccessibleOriginal(assetId)?.let { row ->
+                LibraryOriginal(
+                    assetId = row.assetId,
+                    ref = RemoteRef(row.sourceId, row.remoteKey, row.revision),
+                    type = LibraryMappings.mediaType(row.mediaType),
+                    fileName = row.fileName?.takeIf { name -> name.isNotBlank() && name.none { it in "/\\:" } },
+                )
+            }
+        }
+    }.distinctUntilChanged()
 
     /** Emits on collection and when changes to feed tables are observed by Room. */
     fun observeInvalidation(): Flow<Unit> =

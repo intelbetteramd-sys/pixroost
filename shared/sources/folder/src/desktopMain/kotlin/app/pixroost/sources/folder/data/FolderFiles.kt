@@ -2,6 +2,7 @@ package app.pixroost.sources.folder.data
 
 import app.pixroost.sources.api.domain.model.RemoteRef
 import kotlinx.io.RawSource
+import kotlin.coroutines.CoroutineContext
 
 /** Blocking filesystem operations run on the caller's I/O dispatcher. */
 internal interface FolderFiles {
@@ -9,6 +10,16 @@ internal interface FolderFiles {
     suspend fun scan(): FolderSnapshot
 
     suspend fun open(ref: RemoteRef): RawSource
+
+    suspend fun validateOriginal(ref: RemoteRef, maxBytes: Long, rootIdentity: String): RemoteRef =
+        throw UnsupportedOperationException()
+
+    suspend fun openOriginal(
+        ref: RemoteRef,
+        maxBytes: Long,
+        rootIdentity: String,
+        readerContext: CoroutineContext,
+    ): RawSource = throw UnsupportedOperationException()
 
     suspend fun validatePreview(ref: RemoteRef, rootIdentity: String): RemoteRef
 

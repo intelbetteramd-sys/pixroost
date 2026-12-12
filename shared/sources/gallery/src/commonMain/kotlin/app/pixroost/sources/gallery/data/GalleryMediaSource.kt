@@ -8,6 +8,7 @@ import app.pixroost.core.result.NotFoundError
 import app.pixroost.core.result.PermissionDeniedError
 import app.pixroost.core.result.StorageError
 import app.pixroost.core.result.appCatching
+import app.pixroost.sources.api.domain.OriginalSource
 import app.pixroost.sources.api.domain.model.Capability
 import app.pixroost.sources.api.domain.model.ChangeBatch
 import app.pixroost.sources.api.domain.model.InventoryCoverage
@@ -34,12 +35,22 @@ class GalleryMediaSource(
     private val gateway: MediaStoreGateway,
     private val dispatchers: DispatcherProvider,
     knownVolumes: Set<String> = emptySet(),
-) : PreviewSource {
+) : PreviewSource,
+    OriginalSource {
     init {
         require(id > 0) { "Source ID must be positive" }
     }
 
     override val kind: SourceKind = SourceKind.DEVICE_GALLERY
+    override suspend fun validateOriginal(ref: RemoteRef, maxBytes: Long): AppResult<RemoteRef> {
+        require(maxBytes > 0)
+        return validatePreview(ref)
+    }
+
+    override suspend fun openOriginal(ref: RemoteRef, maxBytes: Long): AppResult<RawSource> {
+        require(maxBytes > 0)
+        return open(ref)
+    }
     override val capabilities: Set<Capability> get() = setOf(Capability.READ, Capability.DELTA, Capability.THUMBNAILS)
 
     private val scanner = GalleryScanner(id, gateway)

@@ -7,6 +7,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -24,7 +25,10 @@ import org.jetbrains.compose.resources.stringResource
 @Composable
 internal fun LibraryDetailsHeader(onClose: () -> Unit, modifier: Modifier = Modifier) {
     val closeFocus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { closeFocus.requestFocus() }
+    LaunchedEffect(Unit) {
+        withFrameNanos { }
+        closeFocus.requestFocus()
+    }
     Row(
         modifier.fillMaxWidth().heightIn(min = PixroostSpacing.space48),
         verticalAlignment = Alignment.CenterVertically,

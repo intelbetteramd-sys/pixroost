@@ -124,4 +124,12 @@
     <string name="where_no_copies">Известных копий пока нет.</string>
     <string name="where_read_error">Не удалось загрузить сведения о копиях.</string>
     <string name="where_selected">Открыто в «Где лежит»</string>
+    <string name="photo_title">Фото</string>
+    <string name="photo_access">Нет доступа к оригиналу. Сведения об известных копиях можно открыть отдельно.</string>
+    <string name="photo_location">Чтобы прочитать оригинал без изменения EXIF, разрешите доступ к месту съёмки, записанному в фото. Местоположение устройства приложение не запрашивает.</string>
+    <string name="photo_grant">Разрешить метаданные оригинала</string>
+    <string name="photo_missing">Доступный оригинал не найден в индексе. Превью или уменьшенная копия его не подменяют.</string>
+    <string name="photo_unsupported">Этот формат или размер фото пока не поддерживается просмотрщиком.</string>
+    <string name="photo_error">Не удалось прочитать фото. Проверьте источник и повторите попытку.</string>
+    <string name="photo_taken_at">%1$s · %2$s</string>
 </resources>

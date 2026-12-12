@@ -2,6 +2,7 @@ package app.pixroost.sources.folder.data
 
 import app.pixroost.sources.api.domain.model.InventoryCoverage
 import app.pixroost.sources.api.domain.model.RemoteRef
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.test.runTest
 import java.nio.file.FileSystemException
 import java.nio.file.Files
@@ -60,6 +61,12 @@ class NioFolderFilesLinksTest {
             assertFailsWith<NoSuchFileException> {
                 NioFolderFiles(1, fixture.root).open(RemoteRef(1, fileLink.fileName.toString()))
             }
+            val files = NioFolderFiles(1, fixture.root)
+            val identity = assertNotNull(files.rootIdentity())
+            val ref = RemoteRef(1, fileLink.fileName.toString())
+            assertFailsWith<NoSuchFileException> {
+                files.openOriginal(ref, 1024, identity, currentCoroutineContext())
+            }
         }
     }
 
@@ -86,6 +93,11 @@ class NioFolderFilesLinksTest {
         assertEquals("visible.jpg", files.scan().items.single().ref.key)
         val linkedFile = fixture.root.relativize(link.resolve("private.jpg")).toString()
         assertFailsWith<NoSuchFileException> { files.open(RemoteRef(1, linkedFile)) }
+        val identity = assertNotNull(files.rootIdentity())
+        assertFailsWith<NoSuchFileException> { files.validateOriginal(RemoteRef(1, linkedFile), 1024, identity) }
+        assertFailsWith<NoSuchFileException> {
+            files.openOriginal(RemoteRef(1, linkedFile), 1024, identity, currentCoroutineContext())
+        }
         assertFailsWith<NoSuchFileException> { NioFolderFiles(1, link).scan() }
         assertFailsWith<NoSuchFileException> { NioFolderFiles(1, link.resolve("nested")).scan() }
         assertEquals("private", Files.readString(fixture.outside.resolve("private.jpg")))

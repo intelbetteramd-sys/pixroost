@@ -1,7 +1,10 @@
 package app.pixroost.app.ui
 
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -33,6 +36,7 @@ fun PixroostApp(
     darkTheme: Boolean = isSystemInDarkTheme(),
     appBarActions: @Composable (AppDestination) -> Unit = {},
     onEscape: (AppDestination) -> Boolean = { false },
+    immersiveFeed: Boolean = false,
     sectionContent: @Composable (AppDestination) -> Unit = { PlaceholderScreen(it) },
 ) {
     val state = rememberNavigationState(sections)
@@ -65,6 +69,10 @@ fun PixroostApp(
         ) {
             val content: @Composable () -> Unit = { navigationHost(backStack, sectionContent) }
             val actions: @Composable () -> Unit = { actionsHost(current, appBarActions) }
+            if (current == AppDestination.Feed && immersiveFeed) {
+                Box(Modifier.fillMaxSize().safeDrawingPadding()) { content() }
+                return@BoxWithConstraints
+            }
             when (NavigationStyle.forWindow(platform, maxWidth.value.toInt())) {
                 NavigationStyle.BottomBar -> BottomBarLayout(
                     sections = sections,

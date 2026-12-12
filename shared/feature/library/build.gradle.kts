@@ -23,6 +23,10 @@ kotlin {
         commonTest.dependencies {
             implementation(libs.kotlinx.coroutines.test)
         }
+        getByName("androidHostTest").dependencies {
+            implementation(libs.robolectric)
+            implementation(libs.junit)
+        }
         getByName("desktopTest").dependencies {
             implementation(project(":shared:app"))
             implementation(libs.compose.ui.test)

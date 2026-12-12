@@ -13,6 +13,7 @@
 | [information-architecture.md](information-architecture.md) | путь пользователя, карта разделов, навигация по платформам, сценарии и ошибки |
 | [review-findings.md](review-findings.md) | три прохода критики и эвристик, три прохода доступности, сверка с исследованием |
 | [components.md](components.md) | компоненты для модуля `:shared:designsystem` и чего ещё не хватает |
+| [photo-viewer.md](photo-viewer.md) | предложение просмотра оригинального фото в существующем стиле; новый экран ещё не утверждён |
 
 ## Макеты
 
