@@ -13,7 +13,6 @@ import app.pixroost.sources.previews.domain.PreviewSourceResolver
 import coil3.PlatformContext
 import kotlinx.coroutines.Dispatchers
 import okio.Path.Companion.toOkioPath
-import java.nio.file.Files
 import java.util.Locale
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -38,59 +37,58 @@ class LibraryDetailsVisualCaptureTest {
             }
     }
 
-    private fun capture(case: LibraryVisualCase, details: LibraryDetailsState, kind: String) {
-        val sources = LibraryDetailsVisualFixtures.feed.sources.associate { source ->
-            source.sourceId to
-                LibraryVisualPreviewSource(source.sourceId, source.kind, LibraryVisualFixtures.photosByReference)
-        }
-        val cache = Files.createTempDirectory("pixroost-details-screenshot-")
-        val locale = Locale.getDefault()
-        Locale.setDefault(case.locale)
-        try {
-            PreviewImageLoader(
-                PlatformContext.INSTANCE,
-                cache.toOkioPath(),
-                PreviewSourceResolver {
-                    sources[it]
-                },
-                Dispatchers.IO,
-            )
-                .use { loader ->
-                    runDesktopComposeUiTest(width = case.width, height = case.height) {
-                        setContent { LibraryDetailsVisualContent(case, details, loader.imageLoader) }
-                        waitForIdle()
-                        if (details.details?.previewItem != null) {
-                            waitUntil("decoded inspector preview", LibraryVisualConstants.PREVIEW_TIMEOUT_MILLIS) {
-                                onAllNodes(
-                                    androidx.compose.ui.test.hasTestTag("where-preview-ready"),
-                                    useUnmergedTree = true,
-                                )
-                                    .fetchSemanticsNodes().isNotEmpty()
+    private fun capture(case: LibraryVisualCase, details: LibraryDetailsState, kind: String) =
+        LibraryVisualCacheDirectory().use { cache ->
+            val sources = LibraryDetailsVisualFixtures.feed.sources.associate { source ->
+                source.sourceId to
+                    LibraryVisualPreviewSource(source.sourceId, source.kind, LibraryVisualFixtures.photosByReference)
+            }
+            val locale = Locale.getDefault()
+            Locale.setDefault(case.locale)
+            try {
+                PreviewImageLoader(
+                    PlatformContext.INSTANCE,
+                    cache.path.toOkioPath(),
+                    PreviewSourceResolver {
+                        sources[it]
+                    },
+                    Dispatchers.IO,
+                )
+                    .use { loader ->
+                        runDesktopComposeUiTest(width = case.width, height = case.height) {
+                            setContent { LibraryDetailsVisualContent(case, details, loader.imageLoader) }
+                            waitForIdle()
+                            if (details.details?.previewItem != null) {
+                                waitUntil("decoded inspector preview", LibraryVisualConstants.PREVIEW_TIMEOUT_MILLIS) {
+                                    onAllNodes(
+                                        androidx.compose.ui.test.hasTestTag("where-preview-ready"),
+                                        useUnmergedTree = true,
+                                    )
+                                        .fetchSemanticsNodes().isNotEmpty()
+                                }
                             }
+                            val frame = onNodeWithTag(
+                                LibraryVisualConstants.ROOT_TAG,
+                                useUnmergedTree = true,
+                            ).captureToImage()
+                            assertEquals(case.width, frame.width)
+                            assertEquals(case.height, frame.height)
+                            val name = listOf(
+                                "where",
+                                case.width,
+                                if (case.dark) "dark" else "light",
+                                case.locale.language,
+                                (case.fontScale * 100).toInt(),
+                                kind,
+                            ).joinToString("-")
+                            LibraryVisualFrame.writePng(frame, name)
+                            if (kind == "normal") captureCopies(case, name)
                         }
-                        val frame = onNodeWithTag(
-                            LibraryVisualConstants.ROOT_TAG,
-                            useUnmergedTree = true,
-                        ).captureToImage()
-                        assertEquals(case.width, frame.width)
-                        assertEquals(case.height, frame.height)
-                        val name = listOf(
-                            "where",
-                            case.width,
-                            if (case.dark) "dark" else "light",
-                            case.locale.language,
-                            (case.fontScale * 100).toInt(),
-                            kind,
-                        ).joinToString("-")
-                        LibraryVisualFrame.writePng(frame, name)
-                        if (kind == "normal") captureCopies(case, name)
                     }
-                }
-        } finally {
-            Locale.setDefault(locale)
-            check(cache.toFile().deleteRecursively()) { "Could not remove the test preview cache" }
+            } finally {
+                Locale.setDefault(locale)
+            }
         }
-    }
 
     private fun DesktopComposeUiTest.captureCopies(case: LibraryVisualCase, name: String) {
         if (case.width !in listOf(360, 1280) || case.fontScale != 1f || case.locale.language != "ru") return
