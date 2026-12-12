@@ -4,6 +4,7 @@ import app.pixroost.core.dispatchers.DispatcherProvider
 import app.pixroost.core.result.AppResult
 import app.pixroost.core.result.NotFoundError
 import app.pixroost.core.result.appCatching
+import app.pixroost.sources.api.domain.OriginalSource
 import app.pixroost.sources.api.domain.model.Capability
 import app.pixroost.sources.api.domain.model.ChangeBatch
 import app.pixroost.sources.api.domain.model.InventoryCoverage
@@ -33,7 +34,8 @@ class FolderMediaSource internal constructor(
     private val dispatchers: DispatcherProvider,
     private val watcher: FolderWatcher?,
     expectedRootIdentity: String? = null,
-) : PreviewSource {
+) : PreviewSource,
+    OriginalSource {
     constructor(id: Long, root: Path, dispatchers: DispatcherProvider, expectedRootIdentity: String? = null) : this(
         id,
         NioFolderFiles(id, root),
@@ -50,10 +52,10 @@ class FolderMediaSource internal constructor(
     override val capabilities: Set<Capability>
         get() = setOf(Capability.READ, Capability.DELTA, Capability.HASH_SHA256, Capability.THUMBNAILS)
 
-    @Volatile
-    var attachedRootIdentity: String? = expectedRootIdentity
-        private set
+    val attachedRootIdentity: String?
+        get() = rootIdentity.value
 
+    private val rootIdentity = FolderRootIdentity(expectedRootIdentity)
     private val mutex = Mutex()
     private val checkpoints = linkedMapOf<SyncCursor, FolderSnapshot>()
 
@@ -65,10 +67,7 @@ class FolderMediaSource internal constructor(
             val batch = batch(previous, snapshot)
             mutex.withLock {
                 currentCoroutineContext().ensureActive()
-                check(attachedRootIdentity == null || attachedRootIdentity == snapshot.rootIdentity) {
-                    "The configured folder identity changed"
-                }
-                attachedRootIdentity = snapshot.rootIdentity
+                rootIdentity.attach(snapshot.rootIdentity)
                 batch.nextCursor?.let { next ->
                     checkpoints[next] = snapshot.copy(items = snapshot.items.toList())
                     if (checkpoints.size > FolderConstants.MAX_CHECKPOINTS) checkpoints.remove(checkpoints.keys.first())
@@ -87,7 +86,7 @@ class FolderMediaSource internal constructor(
         withContext(dispatchers.io) {
             val identity = files.rootIdentity()
                 ?: throw UnsupportedOperationException("Stable folder identity required")
-            mutex.withLock { verifyRootIdentity(identity) }
+            mutex.withLock { rootIdentity.verify(identity) }
         }
     }
 
@@ -99,39 +98,48 @@ class FolderMediaSource internal constructor(
     override suspend fun thumbnail(ref: RemoteRef, sizePx: Int): AppResult<ByteArray> {
         currentCoroutineContext().ensureActive()
         require(sizePx > 0) { "Thumbnail size must be positive" }
-        return withPreviewRoot(ref) { identity ->
+        return withReadRoot(ref) { identity ->
             files.thumbnail(ref, sizePx.coerceAtMost(PreviewConstants.MAX_SIDE_PX), identity)
         }
     }
 
     override suspend fun validatePreview(ref: RemoteRef): AppResult<RemoteRef> =
-        withPreviewRoot(ref) { identity -> files.validatePreview(ref, identity) }
+        withReadRoot(ref) { identity -> files.validatePreview(ref, identity) }
 
-    private suspend fun <T> withPreviewRoot(ref: RemoteRef, read: suspend (String) -> T): AppResult<T> {
+    override suspend fun validateOriginal(ref: RemoteRef, maxBytes: Long): AppResult<RemoteRef> =
+        withReadRoot(ref) { identity -> files.validateOriginal(ref, maxBytes, identity) }
+
+    override suspend fun openOriginal(ref: RemoteRef, maxBytes: Long): AppResult<RawSource> {
+        // The stream outlives the I/O context used to open it.
+        val readerContext = currentCoroutineContext()
+        var owned: RawSource? = null
+        try {
+            val result = withReadRoot(ref) { identity ->
+                files.openOriginal(ref, maxBytes, identity, readerContext).also { owned = it }
+            }
+            if (result is AppResult.Success) owned = null
+            return result
+        } finally {
+            owned?.let { stream ->
+                withContext(NonCancellable + dispatchers.io) { appCatching { stream.close() } }
+            }
+        }
+    }
+
+    private suspend fun <T> withReadRoot(ref: RemoteRef, read: suspend (String) -> T): AppResult<T> {
         currentCoroutineContext().ensureActive()
         if (ref.sourceId != id) return AppResult.Failure(NotFoundError())
         return appCatching(FolderErrors::map) {
             withContext(dispatchers.io) {
                 val identity = files.rootIdentity()
-                    ?: throw UnsupportedOperationException("Preview requires a stable folder identity")
-                mutex.withLock { verifyRootIdentity(identity) }
+                    ?: throw UnsupportedOperationException("Media reads require a stable folder identity")
+                mutex.withLock { rootIdentity.verify(identity) }
                 val result = read(identity)
-                check(files.rootIdentity() == identity) { "The folder changed while reading a preview" }
+                check(files.rootIdentity() == identity) { "The folder changed while reading media" }
                 currentCoroutineContext().ensureActive()
-                mutex.withLock { verifyAndAttachRoot(identity) }
+                mutex.withLock { rootIdentity.attach(identity) }
                 result
             }
-        }
-    }
-
-    private fun verifyAndAttachRoot(identity: String?) {
-        verifyRootIdentity(identity)
-        attachedRootIdentity = identity
-    }
-
-    private fun verifyRootIdentity(identity: String?) {
-        check(attachedRootIdentity == null || attachedRootIdentity == identity) {
-            "The configured folder identity changed"
         }
     }
 
@@ -143,14 +151,10 @@ class FolderMediaSource internal constructor(
             val result = appCatching(FolderErrors::map) {
                 withContext(dispatchers.io) {
                     val identity = files.rootIdentity()
-                    mutex.withLock {
-                        check(attachedRootIdentity == null || attachedRootIdentity == identity) {
-                            "The configured folder identity changed"
-                        }
-                    }
+                    mutex.withLock { rootIdentity.verify(identity) }
                     val stream = files.open(ref).also { owned = it }
                     check(files.rootIdentity() == identity) { "The folder changed while opening an original" }
-                    mutex.withLock { verifyAndAttachRoot(identity) }
+                    mutex.withLock { rootIdentity.attach(identity) }
                     stream
                 }
             }

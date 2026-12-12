@@ -7,8 +7,11 @@ import androidx.compose.runtime.key
 import app.pixroost.feature.library.ui.LibraryCopyPreview
 import app.pixroost.feature.library.ui.LibraryDetailsRoute
 import app.pixroost.feature.library.ui.LibraryFeedRoute
+import app.pixroost.feature.library.ui.LibraryPhotoRoute
 import app.pixroost.feature.library.ui.LibraryThumbnail
 import app.pixroost.feature.library.ui.model.LibraryConnectAction
+import app.pixroost.feature.library.ui.model.LibraryPhotoAccess
+import app.pixroost.sources.api.domain.model.MediaType
 
 @Composable
 internal fun DesktopLibraryFeed(runtime: DesktopLibraryRuntime, onConnect: () -> Unit) {
@@ -18,19 +21,27 @@ internal fun DesktopLibraryFeed(runtime: DesktopLibraryRuntime, onConnect: () ->
         preview = { item, modifier ->
             key(state.previewEpoch) { LibraryCopyPreview(item, runtime.imageLoader, modifier) }
         },
-    ) { onOpen, selectedId ->
-        LibraryFeedRoute(
-            controller = runtime.controller,
-            isSynchronizing = state.isSynchronizing,
-            connectionError = state.error,
-            connectAction = LibraryConnectAction.Folder,
-            onConnect = onConnect,
-            onRefresh = runtime::requestRefresh,
-            onOpen = onOpen,
-            selectedAssetId = selectedId,
-            thumbnail = { item, modifier ->
-                key(state.previewEpoch) { LibraryThumbnail(item, runtime.imageLoader, modifier) }
-            },
-        )
+    ) { onDetails, detailsId ->
+        LibraryPhotoRoute(
+            runtime.photo,
+            LibraryPhotoAccess(state.previewEpoch),
+            runtime.details::open,
+            detailsOpen = detailsId != null,
+            onCloseDetails = runtime.details::close,
+        ) { onOpen, selectedId ->
+            LibraryFeedRoute(
+                controller = runtime.controller,
+                isSynchronizing = state.isSynchronizing,
+                connectionError = state.error,
+                connectAction = LibraryConnectAction.Folder,
+                onConnect = onConnect,
+                onRefresh = runtime::requestRefresh,
+                onOpen = { if (it.type == MediaType.PHOTO) onOpen(it) else onDetails(it) },
+                selectedAssetId = selectedId ?: detailsId,
+                thumbnail = { item, modifier ->
+                    key(state.previewEpoch) { LibraryThumbnail(item, runtime.imageLoader, modifier) }
+                },
+            )
+        }
     }
 }

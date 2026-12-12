@@ -1,5 +1,6 @@
 package app.pixroost.android
 
+import android.Manifest
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
@@ -9,10 +10,12 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.runtime.collectAsState
 import app.pixroost.android.library.AndroidLibraryConstants
 import app.pixroost.android.library.AndroidLibraryFeed
 import app.pixroost.android.library.AndroidLibraryFeedActions
 import app.pixroost.android.library.AndroidLibraryViewModel
+import app.pixroost.android.library.GalleryOriginalPermission
 import app.pixroost.android.library.GalleryPermissions
 import app.pixroost.app.ui.PixroostRoot
 import app.pixroost.core.result.AppResult
@@ -29,15 +32,26 @@ class MainActivity : ComponentActivity() {
             .apply()
         library.onPermissionResult()
     }
+    private val originalPermissionRequest = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
+        getSharedPreferences(AndroidLibraryConstants.PERMISSIONS_PREFERENCES, MODE_PRIVATE).edit()
+            .putBoolean(AndroidLibraryConstants.ORIGINAL_PERMISSION_REQUESTED, true).apply()
+        library.onOriginalPermissionResult()
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         setContent {
+            val photo = library.runtime?.photo?.state?.collectAsState()
             PixroostRoot(
-                feedContent = { AndroidLibraryFeed(library, ::connectGallery, ::openGallerySettings) },
+                feedImmersive = photo?.value?.selectedItem != null,
+                feedContent = {
+                    AndroidLibraryFeed(library, ::connectGallery, ::openGallerySettings, ::readOriginal)
+                },
                 feedActions = { AndroidLibraryFeedActions(library, ::connectGallery, ::openGallerySettings) },
-                feedEscape = { library.runtime?.details?.closeIfOpen() == true },
+                feedEscape = {
+                    library.runtime?.let { it.details.closeIfOpen() || it.photo.closeIfOpen() } == true
+                },
             )
         }
     }
@@ -62,6 +76,23 @@ class MainActivity : ComponentActivity() {
             asked && requested.none { shouldShowRequestPermissionRationale(it) } -> openGallerySettings()
             else -> launchGalleryPermissionRequest(requested)
         }
+    }
+
+    private fun readOriginal() {
+        if (GalleryOriginalPermission.granted(this)) {
+            library.onOriginalPermissionResult()
+            return
+        }
+        val asked = getSharedPreferences(AndroidLibraryConstants.PERMISSIONS_PREFERENCES, MODE_PRIVATE)
+            .getBoolean(AndroidLibraryConstants.ORIGINAL_PERMISSION_REQUESTED, false)
+        if (asked && !shouldShowRequestPermissionRationale(Manifest.permission.ACCESS_MEDIA_LOCATION)) {
+            openGallerySettings()
+            return
+        }
+        val result = appCatching({ PermissionDeniedError() }) {
+            originalPermissionRequest.launch(Manifest.permission.ACCESS_MEDIA_LOCATION)
+        }
+        if (result is AppResult.Failure) library.runtime?.connections?.reportError(result.error)
     }
 
     private fun launchGalleryPermissionRequest(requested: Array<String>) {

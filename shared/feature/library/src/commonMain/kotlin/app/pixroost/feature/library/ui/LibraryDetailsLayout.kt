@@ -16,11 +16,6 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.input.key.KeyEventType
-import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.onPreviewKeyEvent
-import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
@@ -29,6 +24,7 @@ import app.pixroost.designsystem.theme.PixroostFormFactor
 import app.pixroost.designsystem.theme.PixroostTokens
 import app.pixroost.feature.library.ui.component.LibraryDetailsConstants
 import app.pixroost.feature.library.ui.component.LibraryDetailsContent
+import app.pixroost.feature.library.ui.component.libraryDetailsDismissKeys
 import app.pixroost.feature.library.ui.model.LibraryDetailsState
 import app.pixroost.library.domain.model.LibraryItem
 
@@ -56,14 +52,7 @@ fun LibraryDetailsLayout(
     val windowWidth = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() }
     val opened = state.selectedItem != null
     BoxWithConstraints(
-        modifier.fillMaxSize().onPreviewKeyEvent {
-            if (opened && it.key == Key.Escape && it.type == KeyEventType.KeyUp) {
-                onClose()
-                true
-            } else {
-                false
-            }
-        },
+        modifier.fillMaxSize().libraryDetailsDismissKeys(opened, onClose),
     ) {
         val remaining = maxWidth - paneWidth - LibraryDetailsConstants.DIVIDER_WIDTH
         val pane = windowWidth > breakpoint && remaining >= LibraryDetailsConstants.MIN_FEED_WIDTH
@@ -82,7 +71,7 @@ fun LibraryDetailsLayout(
         if (opened && !pane) {
             ModalBottomSheet(
                 onDismissRequest = onClose,
-                modifier = Modifier.testTag("where-details-modal"),
+                modifier = Modifier.testTag("where-details-modal").libraryDetailsDismissKeys(opened, onClose),
                 sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
                 shape = PixroostTokens.shapes.sheet,
                 containerColor = colors.surface,

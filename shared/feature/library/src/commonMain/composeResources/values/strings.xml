@@ -118,4 +118,12 @@
     <string name="where_no_copies">No known copies yet.</string>
     <string name="where_read_error">Couldn’t load copy information.</string>
     <string name="where_selected">Opened in copy details</string>
+    <string name="photo_title">Photo</string>
+    <string name="photo_access">Access to the original is unavailable. You can still check its indexed copies.</string>
+    <string name="photo_location">To read the original without changed EXIF metadata, allow access to the location stored in the photo. The app does not request the device’s location.</string>
+    <string name="photo_grant">Allow original metadata</string>
+    <string name="photo_missing">No accessible original is known. A preview or reduced copy won’t be substituted.</string>
+    <string name="photo_unsupported">This photo format or size is not supported by the viewer yet.</string>
+    <string name="photo_error">Couldn’t read this photo. Check the source and try again.</string>
+    <string name="photo_taken_at">%1$s · %2$s</string>
 </resources>
