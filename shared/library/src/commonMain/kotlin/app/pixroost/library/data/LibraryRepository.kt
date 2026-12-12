@@ -2,6 +2,7 @@ package app.pixroost.library.data
 
 import app.pixroost.core.result.AppResult
 import app.pixroost.database.PixroostDatabase
+import app.pixroost.library.domain.model.LibraryAssetDetails
 import app.pixroost.library.domain.model.LibraryCursor
 import app.pixroost.library.domain.model.LibraryPage
 import app.pixroost.library.domain.model.LibraryQuery
@@ -21,6 +22,7 @@ class LibraryRepository(private val database: PixroostDatabase, clock: Clock) {
     private val synchronizer = LibrarySynchronizer(LibraryIndex(database), clock)
     private val syncMutex = Mutex()
     private val feed = LibraryFeed(database)
+    private val details = LibraryDetails(database)
 
     /** Serializes indexing cycles in this repository. The caller owns the coroutine and source configuration. */
     suspend fun synchronize(source: MediaSource): AppResult<Unit> =
@@ -55,6 +57,9 @@ class LibraryRepository(private val database: PixroostDatabase, clock: Clock) {
     /** Lists enabled sources in source ID order, including empty sources. */
     suspend fun getSources(): List<LibrarySourceSummary> =
         database.instanceIndexDao().getFeedSources().map(LibraryMappings::sourceSummary)
+
+    /** Observes a consistent indexed snapshot of one asset, or null when the asset is absent. */
+    fun observeDetails(assetId: Long): Flow<LibraryAssetDetails?> = observeInvalidation().map { details.read(assetId) }
 
     /** Emits on collection and when changes to feed tables are observed by Room. */
     fun observeInvalidation(): Flow<Unit> =

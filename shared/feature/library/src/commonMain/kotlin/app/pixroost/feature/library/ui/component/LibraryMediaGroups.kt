@@ -16,6 +16,8 @@ internal fun LazyGridScope.libraryMediaGroups(
     dateInset: Dp,
     onOpen: ((LibraryItem) -> Unit)?,
     thumbnail: @Composable (LibraryItem, Modifier) -> Unit,
+    selectedAssetId: Long? = null,
+    focus: LibraryFeedFocus? = null,
 ) {
     val dateOccurrences = mutableMapOf<LocalDate?, Int>()
     groups.forEach { group ->
@@ -35,7 +37,14 @@ internal fun LazyGridScope.libraryMediaGroups(
             )
         }
         items(group.items, key = LibraryItem::assetId, contentType = { LibraryGridConstants.MEDIA_TYPE }) { item ->
-            LibraryTile(item = item, date = group.date, onOpen = onOpen, thumbnail = thumbnail)
+            LibraryTile(
+                item = item,
+                date = group.date,
+                onOpen = onOpen,
+                thumbnail = thumbnail,
+                selected = item.assetId == selectedAssetId,
+                focus = focus,
+            )
         }
     }
 }

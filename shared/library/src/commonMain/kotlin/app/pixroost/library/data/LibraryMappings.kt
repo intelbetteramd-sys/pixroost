@@ -1,10 +1,16 @@
 package app.pixroost.library.data
 
+import app.pixroost.database.dao.AssetCopyRow
 import app.pixroost.database.dao.AssetFeedLocation
 import app.pixroost.database.dao.AssetFeedSource
 import app.pixroost.database.entity.AssetEntity
 import app.pixroost.database.entity.InstanceEntity
 import app.pixroost.database.model.InstanceQuality
+import app.pixroost.database.model.InstanceState
+import app.pixroost.database.model.SourceStatus
+import app.pixroost.library.domain.model.LibraryCopyAvailability
+import app.pixroost.library.domain.model.LibraryCopyDetails
+import app.pixroost.library.domain.model.LibraryCopyQuality
 import app.pixroost.library.domain.model.LibraryItem
 import app.pixroost.library.domain.model.LibraryLocation
 import app.pixroost.library.domain.model.LibrarySourceSummary
@@ -35,6 +41,12 @@ internal object LibraryMappings {
         MediaType.LIVE_PHOTO -> DbMediaType.LIVE_PHOTO
     }
 
+    fun mediaType(type: DbMediaType): MediaType = when (type) {
+        DbMediaType.PHOTO -> MediaType.PHOTO
+        DbMediaType.VIDEO -> MediaType.VIDEO
+        DbMediaType.LIVE_PHOTO -> MediaType.LIVE_PHOTO
+    }
+
     fun quality(quality: MediaQuality): InstanceQuality = when (quality) {
         MediaQuality.ORIGINAL -> InstanceQuality.ORIGINAL
         MediaQuality.REDUCED -> InstanceQuality.REDUCED
@@ -46,6 +58,28 @@ internal object LibraryMappings {
 
     fun sourceSummary(row: AssetFeedSource): LibrarySourceSummary =
         LibrarySourceSummary(row.sourceId, sourceKind(row.kind), row.title, row.itemCount)
+
+    fun copyDetails(row: AssetCopyRow): LibraryCopyDetails = LibraryCopyDetails(
+        instanceId = row.instanceId,
+        sourceId = row.sourceId,
+        sourceKind = sourceKind(row.sourceKind),
+        sourceTitle = row.sourceTitle,
+        fileName = row.fileName?.takeIf { name -> name.isNotBlank() && name.none { it in "/\\:" } },
+        mimeType = row.mimeType,
+        sizeBytes = row.sizeBytes,
+        quality = when (row.quality) {
+            InstanceQuality.ORIGINAL -> LibraryCopyQuality.Original
+            InstanceQuality.REDUCED -> LibraryCopyQuality.Reduced
+            InstanceQuality.UNKNOWN -> LibraryCopyQuality.Unknown
+        },
+        availability = when {
+            row.state == InstanceState.MISSING -> LibraryCopyAvailability.Missing
+            row.state == InstanceState.TRASHED -> LibraryCopyAvailability.Trashed
+            row.sourceStatus == SourceStatus.DISABLED -> LibraryCopyAvailability.SourceUnavailable
+            !row.isAccessible -> LibraryCopyAvailability.Inaccessible
+            else -> LibraryCopyAvailability.Available
+        },
+    )
 
     private fun sourceKind(kind: DbSourceKind): SourceKind = when (kind) {
         DbSourceKind.DEVICE_GALLERY -> SourceKind.DEVICE_GALLERY
@@ -61,11 +95,7 @@ internal object LibraryMappings {
 
     fun item(asset: AssetEntity, copy: InstanceEntity, locations: List<LibraryLocation>): LibraryItem = LibraryItem(
         assetId = asset.id,
-        type = when (asset.mediaType) {
-            DbMediaType.PHOTO -> MediaType.PHOTO
-            DbMediaType.VIDEO -> MediaType.VIDEO
-            DbMediaType.LIVE_PHOTO -> MediaType.LIVE_PHOTO
-        },
+        type = mediaType(asset.mediaType),
         takenAt = asset.takenAt?.let(Instant::fromEpochMilliseconds),
         width = asset.width,
         height = asset.height,

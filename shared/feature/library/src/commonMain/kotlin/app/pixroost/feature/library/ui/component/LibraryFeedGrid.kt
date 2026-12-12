@@ -1,6 +1,7 @@
 package app.pixroost.feature.library.ui.component
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -20,8 +21,10 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -39,6 +42,8 @@ internal fun LibraryFeedGrid(
     onLoadMore: () -> Unit,
     onRetry: () -> Unit,
     onOpen: ((LibraryItem) -> Unit)?,
+    selectedAssetId: Long?,
+    focus: LibraryFeedFocus,
     thumbnail: @Composable (LibraryItem, Modifier) -> Unit,
     contentPadding: PaddingValues,
     viewportHeight: Dp,
@@ -58,7 +63,7 @@ internal fun LibraryFeedGrid(
     val loadMore by rememberUpdatedState(onLoadMore)
     LazyVerticalGrid(
         columns = columns,
-        modifier = modifier,
+        modifier = modifier.focusRequester(focus.gridRequester).focusable().testTag("library-grid"),
         state = grid,
         contentPadding = contentPadding,
         horizontalArrangement = gap,
@@ -81,7 +86,7 @@ internal fun LibraryFeedGrid(
         } else {
             PixroostSpacing.space16
         }
-        libraryMediaGroups(state.groups, state.today, dateInset, onOpen, thumbnail)
+        libraryMediaGroups(state.groups, state.today, dateInset, onOpen, thumbnail, selectedAssetId, focus)
         item(key = LibraryGridConstants.STATUS_KEY, span = { GridItemSpan(maxLineSpan) }) {
             if (state.groups.isEmpty() && !state.loading) {
                 emptyContent(Modifier.heightIn(min = emptyHeight))

@@ -8,7 +8,9 @@ import app.pixroost.core.result.appCatching
 import app.pixroost.database.applyPixroostDefaults
 import app.pixroost.database.pixroostDatabaseBuilder
 import app.pixroost.desktop.DesktopConstants
+import app.pixroost.feature.library.data.RepositoryLibraryDetailsDataSource
 import app.pixroost.feature.library.data.RepositoryLibraryFeedDataSource
+import app.pixroost.feature.library.ui.LibraryDetailsController
 import app.pixroost.feature.library.ui.LibraryFeedController
 import app.pixroost.sources.previews.data.PreviewImageLoader
 import coil3.PlatformContext
@@ -40,6 +42,10 @@ internal class DesktopLibraryRuntime(directory: Path) {
         dispatchers.io,
     )
     val imageLoader get() = loader.imageLoader
+    val details = LibraryDetailsController(
+        RepositoryLibraryDetailsDataSource(connections.repository),
+        CoroutineScope(owner + dispatchers.default),
+    )
     val controller = LibraryFeedController(
         RepositoryLibraryFeedDataSource(connections.repository),
         CoroutineScope(owner + dispatchers.default),

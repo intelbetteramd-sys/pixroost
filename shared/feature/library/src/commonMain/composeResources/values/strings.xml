@@ -94,4 +94,28 @@
         <item>November</item>
         <item>December</item>
     </string-array>
+    <string name="where_title">Where it’s stored</string>
+    <string name="where_close">Close details</string>
+    <string name="where_last_updated">Information from the last update.</string>
+    <string name="where_original">Original</string>
+    <string name="where_reduced">Reduced copy</string>
+    <string name="where_quality_unknown">Quality unknown</string>
+    <string name="where_available">Copy available</string>
+    <string name="where_access_limited">No access to this copy</string>
+    <string name="where_source_unavailable">Source disabled</string>
+    <string name="where_missing">Not found during the last update</string>
+    <string name="where_trashed">In trash</string>
+    <string name="where_size_unknown">Size unknown</string>
+    <string name="where_bytes">%1$d B</string>
+    <string name="where_kib">%1$d.%2$d KB</string>
+    <string name="where_mib">%1$d.%2$d MB</string>
+    <string name="where_capture_date">%1$s · %2$s</string>
+    <string name="where_dimensions">%1$d × %2$d</string>
+    <string name="where_dimensions_unknown">Image dimensions unknown</string>
+    <string name="where_preview">Preview</string>
+    <string name="where_preview_unavailable">Preview unavailable</string>
+    <string name="where_preview_error">Couldn’t show the preview.</string>
+    <string name="where_no_copies">No known copies yet.</string>
+    <string name="where_read_error">Couldn’t load copy information.</string>
+    <string name="where_selected">Opened in copy details</string>
 </resources>
