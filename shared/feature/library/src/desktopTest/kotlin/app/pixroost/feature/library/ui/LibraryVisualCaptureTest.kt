@@ -15,7 +15,6 @@ import app.pixroost.sources.previews.domain.PreviewSourceResolver
 import coil3.PlatformContext
 import kotlinx.coroutines.Dispatchers
 import okio.Path.Companion.toOkioPath
-import java.nio.file.Files
 import java.util.Locale
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -28,7 +27,7 @@ class LibraryVisualCaptureTest {
         (LibraryVisualCases.normal + LibraryVisualCases.states + LibraryVisualCases.videos).forEach(::capture)
     }
 
-    private fun capture(case: LibraryVisualCase) {
+    private fun capture(case: LibraryVisualCase) = LibraryVisualCacheDirectory().use { cacheDirectory ->
         val sources = LibraryVisualFixtures.state(LibraryFilter.All).sources.associate { summary ->
             summary.sourceId to LibraryVisualPreviewSource(
                 summary.sourceId,
@@ -36,13 +35,12 @@ class LibraryVisualCaptureTest {
                 LibraryVisualFixtures.photosByReference,
             )
         }
-        val cacheDirectory = Files.createTempDirectory("pixroost-feed-screenshot-")
         val previousLocale = Locale.getDefault()
         Locale.setDefault(case.locale)
         try {
             PreviewImageLoader(
                 context = PlatformContext.INSTANCE,
-                cacheDirectory = cacheDirectory.toOkioPath(),
+                cacheDirectory = cacheDirectory.path.toOkioPath(),
                 resolver = PreviewSourceResolver { sources[it] },
                 ioDispatcher = Dispatchers.IO,
             ).use { loader ->
@@ -68,7 +66,6 @@ class LibraryVisualCaptureTest {
             }
         } finally {
             Locale.setDefault(previousLocale)
-            check(cacheDirectory.toFile().deleteRecursively()) { "Could not remove the test preview cache" }
         }
     }
 
