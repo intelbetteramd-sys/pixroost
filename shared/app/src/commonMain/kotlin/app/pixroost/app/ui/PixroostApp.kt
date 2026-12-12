@@ -8,6 +8,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import app.pixroost.app.navigation.AppDestination
 import app.pixroost.app.navigation.AppPlatform
 import app.pixroost.app.navigation.AppSections
@@ -27,6 +32,7 @@ fun PixroostApp(
     modifier: Modifier = Modifier,
     darkTheme: Boolean = isSystemInDarkTheme(),
     appBarActions: @Composable (AppDestination) -> Unit = {},
+    onEscape: (AppDestination) -> Boolean = { false },
     sectionContent: @Composable (AppDestination) -> Unit = { PlaceholderScreen(it) },
 ) {
     val state = rememberNavigationState(sections)
@@ -52,7 +58,11 @@ fun PixroostApp(
 
     val formFactor = if (platform == AppPlatform.Desktop) PixroostFormFactor.Desktop else PixroostFormFactor.Mobile
     PixroostTheme(darkTheme = darkTheme, formFactor = formFactor) {
-        BoxWithConstraints(modifier) {
+        BoxWithConstraints(
+            modifier.onPreviewKeyEvent {
+                it.key == Key.Escape && it.type == KeyEventType.KeyUp && onEscape(current)
+            },
+        ) {
             val content: @Composable () -> Unit = { navigationHost(backStack, sectionContent) }
             val actions: @Composable () -> Unit = { actionsHost(current, appBarActions) }
             when (NavigationStyle.forWindow(platform, maxWidth.value.toInt())) {

@@ -23,6 +23,7 @@ fun LibraryFeedRoute(
     onRefresh: (() -> Unit)? = null,
     onOpen: ((LibraryItem) -> Unit)? = null,
     windowWidthDp: Dp? = null,
+    selectedAssetId: Long? = null,
 ) {
     val state by controller.state.collectAsState()
     LibraryScreen(
@@ -43,5 +44,6 @@ fun LibraryFeedRoute(
         onViewport = controller::updateViewport,
         onSelectDensity = controller::selectDensity,
         windowWidthDp = windowWidthDp,
+        selectedAssetId = selectedAssetId,
     )
 }

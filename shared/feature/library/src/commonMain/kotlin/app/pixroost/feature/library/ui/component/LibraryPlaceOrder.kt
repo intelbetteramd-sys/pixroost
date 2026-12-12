@@ -10,7 +10,7 @@ internal object LibraryPlaceOrder {
             compareBy<LibraryLocation> { rank(it.kind) }.thenBy { it.kind.ordinal }.thenBy { it.sourceId },
         )
 
-    private fun rank(kind: SourceKind): Int = when (kind) {
+    fun rank(kind: SourceKind): Int = when (kind) {
         SourceKind.PIXROOST_ARCHIVE -> 0
         SourceKind.LOCAL_FOLDER -> 1
         SourceKind.DEVICE_GALLERY -> LibraryGridConstants.PHONE_MARK_RANK

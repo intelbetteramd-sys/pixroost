@@ -18,6 +18,7 @@ import app.pixroost.designsystem.theme.PixroostFormFactor
 import app.pixroost.designsystem.theme.PixroostSpacing
 import app.pixroost.designsystem.theme.PixroostTokens
 import app.pixroost.feature.library.ui.component.LibraryEmptyState
+import app.pixroost.feature.library.ui.component.LibraryFeedFocus
 import app.pixroost.feature.library.ui.component.LibraryFeedGrid
 import app.pixroost.feature.library.ui.component.LibraryFeedHeader
 import app.pixroost.feature.library.ui.component.LibraryGridPresentation
@@ -28,6 +29,7 @@ import app.pixroost.feature.library.ui.component.LibraryWindow
 import app.pixroost.feature.library.ui.component.libraryDensityGesture
 import app.pixroost.feature.library.ui.component.libraryDensitySemantics
 import app.pixroost.feature.library.ui.component.libraryGridPadding
+import app.pixroost.feature.library.ui.component.rememberLibraryGridPresentation
 import app.pixroost.feature.library.ui.model.LibraryConnectAction
 import app.pixroost.feature.library.ui.model.LibraryFeedAnchor
 import app.pixroost.feature.library.ui.model.LibraryFeedState
@@ -54,23 +56,24 @@ fun LibraryScreen(
     onViewport: (LibraryFeedAnchor?) -> Unit = {},
     onSelectDensity: (Int) -> Unit = {},
     windowWidthDp: Dp? = null,
+    selectedAssetId: Long? = null,
 ) {
     val grid = rememberLazyGridState()
-    var pendingAnchor by remember { mutableStateOf<LibraryFeedAnchor?>(null) }
+    val focus = LibraryFeedFocus.rememberFocus(selectedAssetId, grid)
 
     val desktop = PixroostTokens.formFactor == PixroostFormFactor.Desktop
     val background = if (desktop) PixroostTokens.colors.surface else PixroostTokens.colors.background
     val phone = LibraryWindow.isPhone(windowWidthDp)
     BoxWithConstraints(modifier.fillMaxSize().background(background)) {
-        val presentation = LibraryGridPresentation.rememberPresentation(
+        val presentation = rememberLibraryGridPresentation(
+            state,
+            grid,
             phone,
             desktop,
-            onBeforeChange = { pendingAnchor = LibraryViewportIndex(state.groups).anchorAt(grid) },
-            externalColumns = state.selectedColumns,
-            onSelect = onSelectDensity,
+            maxWidth,
+            onViewport,
+            onSelectDensity,
         )
-        LibraryViewportEffect(state, grid, onViewport, presentation.columns, pendingAnchor) { pendingAnchor = null }
-        val showTimeline = state.timeline.size > 1 && state.groups.isNotEmpty()
         LibraryFeedGrid(
             state = state,
             columns = presentation.columns,
@@ -78,6 +81,8 @@ fun LibraryScreen(
             onLoadMore = onLoadMore,
             onRetry = onRetry,
             onOpen = onOpen,
+            selectedAssetId = selectedAssetId,
+            focus = focus,
             modifier = Modifier.fillMaxSize().libraryDensityGesture(phone, presentation::zoom)
                 .libraryDensitySemantics(presentation),
             thumbnail = thumbnail,
@@ -103,7 +108,7 @@ fun LibraryScreen(
                 horizontalInset = if (phone) PixroostSpacing.space16 else 0.dp,
             )
         }
-        if (showTimeline) {
+        if (state.timeline.size > 1 && state.groups.isNotEmpty()) {
             LibraryTimelineOverlay(
                 state = state,
                 grid = grid,

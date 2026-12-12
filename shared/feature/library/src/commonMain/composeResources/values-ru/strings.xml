@@ -100,4 +100,28 @@
         <item>ноября</item>
         <item>декабря</item>
     </string-array>
+    <string name="where_title">Где лежит</string>
+    <string name="where_close">Закрыть сведения</string>
+    <string name="where_last_updated">Данные последнего обновления.</string>
+    <string name="where_original">Оригинал</string>
+    <string name="where_reduced">Сжатая копия</string>
+    <string name="where_quality_unknown">Качество неизвестно</string>
+    <string name="where_available">Копия доступна</string>
+    <string name="where_access_limited">Нет доступа к этой копии</string>
+    <string name="where_source_unavailable">Источник отключён</string>
+    <string name="where_missing">Не найдена при последнем обновлении</string>
+    <string name="where_trashed">В корзине</string>
+    <string name="where_size_unknown">Размер неизвестен</string>
+    <string name="where_bytes">%1$d Б</string>
+    <string name="where_kib">%1$d,%2$d КБ</string>
+    <string name="where_mib">%1$d,%2$d МБ</string>
+    <string name="where_capture_date">%1$s · %2$s</string>
+    <string name="where_dimensions">%1$d × %2$d</string>
+    <string name="where_dimensions_unknown">Размеры кадра неизвестны</string>
+    <string name="where_preview">Предпросмотр</string>
+    <string name="where_preview_unavailable">Предпросмотр недоступен</string>
+    <string name="where_preview_error">Не удалось показать предпросмотр.</string>
+    <string name="where_no_copies">Известных копий пока нет.</string>
+    <string name="where_read_error">Не удалось загрузить сведения о копиях.</string>
+    <string name="where_selected">Открыто в «Где лежит»</string>
 </resources>

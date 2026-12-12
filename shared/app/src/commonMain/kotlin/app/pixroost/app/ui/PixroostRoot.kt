@@ -17,11 +17,13 @@ fun PixroostRoot(
     sectionContent: @Composable (AppDestination) -> Unit = { PlaceholderScreen(it) },
     feedContent: (@Composable () -> Unit)? = null,
     feedActions: (@Composable () -> Unit)? = null,
+    feedEscape: (() -> Boolean)? = null,
 ) {
     PixroostApp(
         sections = koinInject<AppSections>(),
         platform = koinInject<AppPlatform>(),
         modifier = modifier,
+        onEscape = { destination -> destination == AppDestination.Feed && feedEscape?.invoke() == true },
         appBarActions = { destination ->
             if (destination == AppDestination.Feed) feedActions?.invoke()
         },

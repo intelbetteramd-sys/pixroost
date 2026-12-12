@@ -19,6 +19,7 @@ import app.pixroost.core.result.AppResult
 import app.pixroost.core.result.PermissionDeniedError
 import app.pixroost.core.result.StorageError
 import app.pixroost.core.result.appCatching
+import app.pixroost.feature.library.ui.closeIfOpen
 
 class MainActivity : ComponentActivity() {
     private val library by viewModels<AndroidLibraryViewModel>()
@@ -36,6 +37,7 @@ class MainActivity : ComponentActivity() {
             PixroostRoot(
                 feedContent = { AndroidLibraryFeed(library, ::connectGallery, ::openGallerySettings) },
                 feedActions = { AndroidLibraryFeedActions(library, ::connectGallery, ::openGallerySettings) },
+                feedEscape = { library.runtime?.details?.closeIfOpen() == true },
             )
         }
     }

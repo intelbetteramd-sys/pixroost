@@ -28,6 +28,20 @@ interface InstanceIndexDao {
     @Query(InstanceBestCopyQueryConstants.ACCESSIBLE)
     suspend fun getBestAccessibleCopies(assetIds: List<Long>, sourceId: Long?): List<InstanceEntity>
 
+    /** Includes every indexed copy of one asset, even when it cannot be read. */
+    @Query(
+        """
+        SELECT instance.id AS instanceId, source.id AS sourceId, source.kind AS sourceKind,
+            source.title AS sourceTitle, source.status AS sourceStatus, instance.file_name AS fileName,
+            instance.mime_type AS mimeType, instance.size_bytes AS sizeBytes, instance.quality,
+            instance.state, instance.is_accessible AS isAccessible
+        FROM instance JOIN source ON source.id = instance.source_id
+        WHERE instance.asset_id = :assetId
+        ORDER BY instance.id
+        """,
+    )
+    suspend fun getAssetCopies(assetId: Long): List<AssetCopyRow>
+
     @Query(
         """
         SELECT DISTINCT instance.asset_id AS assetId, source.id AS sourceId, source.kind, source.title
