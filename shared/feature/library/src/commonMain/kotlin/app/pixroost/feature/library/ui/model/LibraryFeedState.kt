@@ -19,6 +19,7 @@ data class LibraryFeedState(
     val today: LocalDate? = null,
     val positionVersion: Long = 0,
     val startAtMonth: Boolean = false,
+    val canReturnToLatest: Boolean = false,
     val anchor: LibraryFeedAnchor? = null,
     val selectedColumns: Int? = null,
 ) {

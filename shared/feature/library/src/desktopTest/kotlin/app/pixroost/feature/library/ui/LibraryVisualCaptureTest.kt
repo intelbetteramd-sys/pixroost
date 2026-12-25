@@ -27,6 +27,13 @@ class LibraryVisualCaptureTest {
         (LibraryVisualCases.normal + LibraryVisualCases.states + LibraryVisualCases.videos).forEach(::capture)
     }
 
+    @Test
+    fun displacedFeed() {
+        LibraryVisualCases.normal.filter { it.width == 360 || it.width == 1280 }.forEach { case ->
+            capture(case.copy(name = "latest-${case.name}", state = case.state.copy(canReturnToLatest = true)))
+        }
+    }
+
     private fun capture(case: LibraryVisualCase) = LibraryVisualCacheDirectory().use { cacheDirectory ->
         val sources = LibraryVisualFixtures.state(LibraryFilter.All).sources.associate { summary ->
             summary.sourceId to LibraryVisualPreviewSource(

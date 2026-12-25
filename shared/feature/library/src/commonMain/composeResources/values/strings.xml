@@ -6,6 +6,7 @@
     <string name="feed_add_folder">Add folder</string>
     <string name="feed_open_settings">Open settings</string>
     <string name="feed_refresh">Refresh</string>
+    <string name="feed_to_latest">Go to latest</string>
     <string name="feed_syncing">Updating library…</string>
     <string name="feed_connection_error">Couldn’t update the source.</string>
     <string name="feed_network_error">Couldn’t reach the source.</string>

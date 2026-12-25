@@ -6,6 +6,7 @@
     <string name="feed_add_folder">Добавить папку</string>
     <string name="feed_open_settings">Открыть настройки</string>
     <string name="feed_refresh">Обновить</string>
+    <string name="feed_to_latest">К началу ленты</string>
     <string name="feed_syncing">Обновляем ленту…</string>
     <string name="feed_connection_error">Не удалось обновить источник.</string>
     <string name="feed_network_error">Нет связи с источником.</string>

@@ -8,13 +8,16 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
 import app.pixroost.core.result.AppError
 import app.pixroost.designsystem.theme.PixroostFormFactor
 import app.pixroost.designsystem.theme.PixroostSpacing
 import app.pixroost.designsystem.theme.PixroostTokens
+import app.pixroost.designsystem.ui.component.TonalButton
 import app.pixroost.feature.library.resources.Res
 import app.pixroost.feature.library.resources.feed_syncing
+import app.pixroost.feature.library.resources.feed_to_latest
 import app.pixroost.feature.library.ui.LibraryFeedTitle
 import app.pixroost.feature.library.ui.model.LibraryConnectAction
 import app.pixroost.feature.library.ui.model.LibraryFeedState
@@ -47,6 +50,13 @@ internal fun LibraryFeedHeader(
             LibraryDesktopCommands(isSynchronizing, connectAction, onConnect, onRefresh)
         }
         FeedFilters(state, onFilter)
+        if (state.canReturnToLatest) {
+            TonalButton(
+                stringResource(Res.string.feed_to_latest),
+                { onFilter(state.filter) },
+                Modifier.testTag("library-to-latest"),
+            )
+        }
         if (isLimitedAccess) LibraryLimitedAccess(onConnect)
         if (isSynchronizing) {
             Text(stringResource(Res.string.feed_syncing), style = typography.body, color = colors.text)
