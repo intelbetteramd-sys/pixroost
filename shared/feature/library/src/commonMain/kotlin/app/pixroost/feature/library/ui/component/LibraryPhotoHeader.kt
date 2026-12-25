@@ -22,8 +22,8 @@ import app.pixroost.designsystem.theme.PixroostTokens
 import app.pixroost.designsystem.ui.component.LabeledIconButton
 import app.pixroost.designsystem.ui.component.TonalButton
 import app.pixroost.feature.library.resources.Res
+import app.pixroost.feature.library.resources.photo_close
 import app.pixroost.feature.library.resources.photo_title
-import app.pixroost.feature.library.resources.where_close
 import app.pixroost.feature.library.resources.where_title
 import org.jetbrains.compose.resources.stringResource
 
@@ -54,7 +54,7 @@ internal fun LibraryPhotoHeader(fileName: String?, onClose: () -> Unit, onWhere:
             horizontalArrangement = Arrangement.spacedBy(PixroostSpacing.space12),
         ) {
             LabeledIconButton(
-                stringResource(Res.string.where_close),
+                stringResource(Res.string.photo_close),
                 onClose,
                 Modifier.focusRequester(focus).testTag("library-photo-close"),
             ) {

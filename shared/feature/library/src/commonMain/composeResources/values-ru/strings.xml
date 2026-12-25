@@ -132,4 +132,9 @@
     <string name="photo_unsupported">Этот формат или размер фото пока не поддерживается просмотрщиком.</string>
     <string name="photo_error">Не удалось прочитать фото. Проверьте источник и повторите попытку.</string>
     <string name="photo_taken_at">%1$s · %2$s</string>
+    <string name="photo_close">Закрыть фото</string>
+    <string name="photo_zoom_out">Уменьшить</string>
+    <string name="photo_fit">Вписать фото в окно</string>
+    <string name="photo_zoom_in">Увеличить</string>
+    <string name="photo_scale">Масштаб %1$s</string>
 </resources>

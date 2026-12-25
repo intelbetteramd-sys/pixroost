@@ -4,6 +4,9 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.v2.runDesktopComposeUiTest
 import app.pixroost.core.result.AppResult
 import app.pixroost.core.result.NotFoundError
@@ -63,6 +66,9 @@ class LibraryPhotoVisualCaptureTest {
     private fun captureVariants(case: LibraryVisualCase, state: LibraryPhotoState, loader: coil3.ImageLoader) {
         capture(case, state, loader, false, "normal")
         val russianNormal = case.fontScale == 1f && case.locale.language == "ru"
+        if (case.width in listOf(360, 1280) && russianNormal) {
+            capture(case, state, loader, false, "zoom")
+        }
         val englishLarge = case.fontScale == 2f && case.locale.language == "en"
         val largeWhere = case.fontScale == 2f &&
             case.locale.language == (if (case.width == 360) "ru" else "en")
@@ -70,38 +76,42 @@ class LibraryPhotoVisualCaptureTest {
             capture(case, state, loader, true, "where")
         }
         if (case.width == 412 && (russianNormal || englishLarge)) {
-            if (case.fontScale == 1f) {
-                capture(case, state.copy(image = null, loading = true), loader, false, "loading")
-            } else {
-                capture(
-                    case,
-                    state.copy(
-                        original = state.original?.copy(
-                            fileName = "A long holiday photograph filename ".repeat(12) + ".jpg",
-                        ),
-                    ),
-                    loader,
-                    false,
-                    "long-name",
-                )
-            }
-            listOf(
-                StorageError(),
-                NotFoundError(),
-                PermissionDeniedError(),
-                UnsupportedOperationError(),
-            ).forEach { error ->
-                capture(case, state.copy(image = null, error = error), loader, false, error.toString())
-            }
+            captureMessages(case, state, loader)
+        }
+    }
+
+    private fun captureMessages(case: LibraryVisualCase, state: LibraryPhotoState, loader: coil3.ImageLoader) {
+        if (case.fontScale == 1f) {
+            capture(case, state.copy(image = null, loading = true), loader, false, "loading")
+        } else {
             capture(
                 case,
-                state.copy(image = null, error = PermissionDeniedError()),
+                state.copy(
+                    original = state.original?.copy(
+                        fileName = "A long holiday photograph filename ".repeat(12) + ".jpg",
+                    ),
+                ),
                 loader,
                 false,
-                "original-permission",
-                true,
+                "long-name",
             )
         }
+        listOf(
+            StorageError(),
+            NotFoundError(),
+            PermissionDeniedError(),
+            UnsupportedOperationError(),
+        ).forEach { error ->
+            capture(case, state.copy(image = null, error = error), loader, false, error.toString())
+        }
+        capture(
+            case,
+            state.copy(image = null, error = PermissionDeniedError()),
+            loader,
+            false,
+            "original-permission",
+            true,
+        )
     }
 
     private fun captureGeometry(state: LibraryPhotoState, loader: coil3.ImageLoader) {
@@ -143,6 +153,10 @@ class LibraryPhotoVisualCaptureTest {
             runDesktopComposeUiTest(width = case.width, height = case.height) {
                 setContent { LibraryPhotoVisualContent(case, photo, loader, where, permission) }
                 waitForIdle()
+                if (kind == "zoom") {
+                    repeat(4) { onNodeWithTag("photo-plus").performClick() }
+                    onNodeWithTag("library-photo-image").performTouchInput { swipeLeft() }
+                }
                 if (where) {
                     waitUntil("decoded Where preview", LibraryVisualConstants.PREVIEW_TIMEOUT_MILLIS) {
                         onAllNodes(androidx.compose.ui.test.hasTestTag("where-preview-ready"), useUnmergedTree = true)

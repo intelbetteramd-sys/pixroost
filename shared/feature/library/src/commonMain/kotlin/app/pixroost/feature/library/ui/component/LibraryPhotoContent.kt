@@ -1,6 +1,5 @@
 package app.pixroost.feature.library.ui.component
 
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -13,10 +12,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.IntSize
 import app.pixroost.core.result.AppError
 import app.pixroost.designsystem.theme.PixroostSpacing
 import app.pixroost.designsystem.theme.PixroostTokens
@@ -36,7 +37,11 @@ internal fun LibraryPhotoContent(
     needsOriginalPermission: Boolean = false,
     detailsOpen: Boolean = false,
 ) {
-    BoxWithConstraints(modifier) {
+    val image = state.image?.takeIf { accessError == null && state.error == null && !state.loading }
+    val zoom = remember(image, state.selectedItem?.assetId) {
+        image?.let { LibraryPhotoZoom(IntSize(it.width, it.height)) }
+    }
+    BoxWithConstraints(modifier.libraryPhotoKeys(zoom?.takeUnless { detailsOpen })) {
         Column(
             Modifier.fillMaxSize().padding(PixroostSpacing.space16).testTag("library-photo"),
             verticalArrangement = Arrangement.spacedBy(PixroostSpacing.space12),
@@ -58,14 +63,14 @@ internal fun LibraryPhotoContent(
 
                     state.loading -> CircularProgressIndicator(color = PixroostTokens.colors.primary)
 
-                    state.image != null -> Image(
-                        state.image,
+                    image != null && zoom != null -> LibraryZoomImage(
+                        image,
                         state.original?.fileName ?: stringResource(Res.string.photo_title),
-                        Modifier.fillMaxSize().testTag("library-photo-image"),
-                        contentScale = ContentScale.Fit,
+                        zoom,
                     )
                 }
             }
+            if (zoom != null) LibraryPhotoToolbar(zoom)
         }
     }
 }
