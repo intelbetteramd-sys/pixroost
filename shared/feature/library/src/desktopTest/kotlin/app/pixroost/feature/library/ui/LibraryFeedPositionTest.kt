@@ -11,19 +11,25 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.unit.dp
 import app.pixroost.designsystem.theme.PixroostFormFactor
 import app.pixroost.designsystem.theme.PixroostTheme
 import app.pixroost.library.domain.model.LibraryCursor
+import app.pixroost.library.domain.model.LibraryTimelineEntry
 import kotlinx.datetime.TimeZone
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -44,9 +50,10 @@ class LibraryFeedPositionTest {
         assertInsertionRetainsViewport(switchSection = false, dateHeader = true)
 
     private fun assertInsertionRetainsViewport(switchSection: Boolean, dateHeader: Boolean = false) = runComposeUiTest {
-        val day = FeedTestData.february
+        val day = if (switchSection) null else FeedTestData.february
         var newest = 300L
         val data = FakeLibraryFeedDataSource().apply {
+            timeline = listOf(LibraryTimelineEntry(day, newest, LibraryCursor(null, newest)))
             readPage = { after, _ ->
                 val first = after?.assetId?.minus(1) ?: newest
                 val ids = LongArray(100) { first - it }
@@ -76,10 +83,7 @@ class LibraryFeedPositionTest {
         }
         val controller = runOnIdle { feed }
         waitUntil { controller.state.value.groups.isNotEmpty() }
-        onNode(hasScrollToIndexAction()).performScrollToIndex(if (dateHeader) 1 else 42)
-        if (!dateHeader) {
-            onNode(hasScrollToIndexAction()).performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, 17f) }
-        }
+        scrollToAnchor(dateHeader)
         val anchor = runOnIdle { assertNotNull(controller.state.value.anchor) }
         if (dateHeader) assertTrue(anchor.scrollOffset < 0)
         val tag = "media-${anchor.cursor.assetId}"
@@ -92,6 +96,7 @@ class LibraryFeedPositionTest {
         }
         runOnIdle {
             newest = 400L
+            data.timeline = listOf(LibraryTimelineEntry(day, newest, LibraryCursor(null, newest)))
             check(data.invalidations.tryEmit(Unit))
         }
         waitUntil {
@@ -101,5 +106,25 @@ class LibraryFeedPositionTest {
         val after = onNodeWithTag(tag, useUnmergedTree = true).assertIsDisplayed().fetchSemanticsNode().boundsInRoot.top
         assertEquals(before, after, absoluteTolerance = 1f)
         runOnIdle { assertEquals(anchor, controller.state.value.anchor) }
+
+        returnToLatest(controller)
+    }
+
+    private fun ComposeUiTest.scrollToAnchor(dateHeader: Boolean) {
+        onNode(hasScrollToIndexAction()).performScrollToIndex(if (dateHeader) 1 else 42)
+        if (!dateHeader) {
+            onNode(hasScrollToIndexAction()).performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, 17f) }
+        }
+    }
+
+    private fun ComposeUiTest.returnToLatest(controller: LibraryFeedController) {
+        onNode(hasScrollToIndexAction()).performScrollToIndex(0)
+        val latest = onNodeWithTag("library-to-latest")
+        latest.assertIsDisplayed().performSemanticsAction(SemanticsActions.RequestFocus)
+        latest.assertIsFocused().performKeyInput { pressKey(Key.Enter) }
+        waitUntil { controller.state.value.groups.firstOrNull()?.items?.firstOrNull()?.assetId == 400L }
+        latest.assertDoesNotExist()
+        onNodeWithTag("media-400", useUnmergedTree = true).assertIsDisplayed()
+        runOnIdle { assertEquals(null, controller.state.value.anchor) }
     }
 }

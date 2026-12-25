@@ -134,6 +134,7 @@ class LibraryFeedController(
                 groups = emptyList(),
                 timeline = emptyList(),
                 filter = filter,
+                canReturnToLatest = false,
                 hasMore = false,
             )
         }

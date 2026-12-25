@@ -2,7 +2,9 @@ package app.pixroost.feature.library.ui
 
 import app.pixroost.feature.library.ui.model.LibraryFeedAnchor
 import app.pixroost.library.domain.model.LibraryCursor
+import app.pixroost.library.domain.model.LibraryFilter
 import app.pixroost.library.domain.model.LibraryPage
+import app.pixroost.library.domain.model.LibraryTimelineEntry
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.runCurrent
@@ -12,9 +14,47 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class LibraryFeedRefreshTest {
+    @Test
+    fun `return to latest keeps the source after repeated undated insertions and refreshes`() = runTest {
+        var newest = 300L
+        val filter = LibraryFilter.AtSource(1)
+        val data = FakeLibraryFeedDataSource().apply {
+            timeline = listOf(LibraryTimelineEntry(null, newest, LibraryCursor(null, newest)))
+            readPage = { after, _ ->
+                val first = after?.assetId?.minus(1) ?: newest
+                FeedTestData.page(null, *LongArray(100) { first - it })
+            }
+        }
+        val controller = LibraryFeedController(data, backgroundScope, TimeZone.UTC)
+        runCurrent()
+        controller.selectFilter(filter)
+        runCurrent()
+        val anchor = LibraryFeedAnchor(LibraryCursor(null, 250), 17)
+        controller.updateViewport(anchor)
+        runCurrent()
+        for (latest in listOf(400L, 500L, 500L)) {
+            newest = latest
+            data.timeline = listOf(LibraryTimelineEntry(null, latest, LibraryCursor(null, latest)))
+            data.invalidations.emit(Unit)
+            runCurrent()
+            assertEquals(anchor, controller.state.value.anchor)
+            assertTrue(controller.state.value.canReturnToLatest)
+        }
+        val reads = data.pageCalls.size
+        controller.selectFilter(filter)
+        runCurrent()
+        assertEquals(500L, controller.state.value.groups.single().items.first().assetId)
+        assertEquals(reads + 1, data.pageCalls.size)
+        assertNull(data.pageCalls.last().cursor)
+        assertEquals(filter, data.pageCalls.last().query.filter)
+        assertFalse(controller.state.value.canReturnToLatest)
+        assertNull(controller.state.value.anchor)
+    }
+
     @Test
     fun `a density selection during a passive refresh remains selected after its result`() = runTest {
         val pending = CompletableDeferred<LibraryPage>()
@@ -55,6 +95,13 @@ class LibraryFeedRefreshTest {
         assertEquals(100, controller.state.value.groups.single().items.size)
         assertEquals(anchor, controller.state.value.anchor)
         assertEquals(0L, controller.state.value.positionVersion)
+        assertTrue(controller.state.value.canReturnToLatest)
+        controller.selectFilter(LibraryFilter.All)
+        runCurrent()
+        assertEquals(400L, controller.state.value.groups.single().items.first().assetId)
+        assertNull(controller.state.value.anchor)
+        assertFalse(controller.state.value.canReturnToLatest)
+        assertEquals(1L, controller.state.value.positionVersion)
     }
 
     @Test

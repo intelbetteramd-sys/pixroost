@@ -66,12 +66,15 @@ internal sealed interface LibraryFeedLoad {
         val resolved = retained.fallbackIfEmpty(timeline, data, timeZone, query)
         val anchorLost = current.anchor != null && retained.state.anchor == null
         val reset = resetPosition || resolved.window != retained.window || anchorLost
+        val firstId = resolved.state.groups.firstOrNull()?.items?.firstOrNull()?.assetId
+        val anchored = resolved.window.start is LibraryFeedWindow.Start.AtAsset
         val loaded = resolved.state.copy(
             timeline = timeline,
             sources = sourcesRead.await(),
             totalCount = allRead.await().sumOf { it.count },
             positionVersion = if (reset) state.positionVersion + 1 else state.positionVersion,
             startAtMonth = resolved.window.start is LibraryFeedWindow.Start.Month,
+            canReturnToLatest = anchored && firstId != timeline.firstOrNull()?.anchorCursor?.assetId,
             anchor = if (reset) null else resolved.state.anchor,
         )
         resolved.copy(state = loaded)
