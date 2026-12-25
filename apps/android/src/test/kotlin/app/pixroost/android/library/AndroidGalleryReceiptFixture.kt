@@ -8,9 +8,11 @@ import app.pixroost.database.PixroostDatabase
 import app.pixroost.database.applyPixroostDefaults
 import app.pixroost.database.pixroostDatabaseBuilder
 import app.pixroost.sources.gallery.data.GalleryMediaSource
+import app.pixroost.sources.gallery.data.MediaStoreGateway
 import org.robolectric.RuntimeEnvironment
 
-internal class AndroidGalleryReceiptFixture : AutoCloseable {
+internal class AndroidGalleryReceiptFixture(private val createGateway: ((Long) -> MediaStoreGateway)? = null) :
+    AutoCloseable {
     private val application = RuntimeEnvironment.getApplication()
     val gateway = LegacyGalleryGateway()
 
@@ -26,7 +28,7 @@ internal class AndroidGalleryReceiptFixture : AutoCloseable {
         try {
             val connections = LibraryConnections(database, dispatchers)
             val gallery = AndroidGallerySource(application, database, connections, dispatchers) { id ->
-                gateway.also { it.sourceId = id }
+                createGateway?.invoke(id) ?: gateway.also { it.sourceId = id }
             }
             return Session(database, connections, gallery).block()
         } finally {
