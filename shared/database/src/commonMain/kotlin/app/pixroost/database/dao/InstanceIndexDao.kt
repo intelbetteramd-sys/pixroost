@@ -35,12 +35,16 @@ interface InstanceIndexDao {
         FROM instance JOIN source ON source.id = instance.source_id
         JOIN asset ON asset.id = instance.asset_id
         WHERE instance.asset_id = :assetId AND instance.state = 'PRESENT' AND instance.is_accessible = 1
-            AND source.status != 'DISABLED' AND instance.quality = 'ORIGINAL'
+            AND source.status != 'DISABLED'
+            AND (instance.quality = 'ORIGINAL' OR (
+                instance.quality = 'UNKNOWN' AND asset.media_type = 'PHOTO'
+                AND source.kind IN ('DEVICE_GALLERY', 'LOCAL_FOLDER')
+            ))
             AND TRIM(instance.revision, char(9, 10, 11, 12, 13, 32)) != ''
-        ORDER BY instance.id LIMIT 1
+        ORDER BY CASE WHEN instance.quality = 'ORIGINAL' THEN 0 ELSE 1 END, instance.id LIMIT 1
         """,
     )
-    suspend fun getAccessibleOriginal(assetId: Long): LibraryOriginalRow?
+    suspend fun getViewerCandidate(assetId: Long): LibraryOriginalRow?
 
     /** Includes every indexed copy of one asset, even when it cannot be read. */
     @Query(

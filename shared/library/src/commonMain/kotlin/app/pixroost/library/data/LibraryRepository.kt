@@ -65,10 +65,10 @@ class LibraryRepository(private val database: PixroostDatabase, clock: Clock) {
     /** Observes a consistent indexed snapshot of one asset, or null when the asset is absent. */
     fun observeDetails(assetId: Long): Flow<LibraryAssetDetails?> = observeInvalidation().map { details.read(assetId) }
 
-    /** Observes the first eligible pinned original in instance ID order, or null when none is indexed. */
+    /** Prefers pinned originals, then local photos of unknown quality. Ties use instance ID order. */
     fun observeOriginal(assetId: Long): Flow<LibraryOriginal?> = observeInvalidation().map {
         database.withReadTransaction {
-            database.instanceIndexDao().getAccessibleOriginal(assetId)?.let { row ->
+            database.instanceIndexDao().getViewerCandidate(assetId)?.let { row ->
                 LibraryOriginal(
                     assetId = row.assetId,
                     ref = RemoteRef(row.sourceId, row.remoteKey, row.revision),
