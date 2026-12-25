@@ -15,27 +15,40 @@ import app.pixroost.designsystem.theme.PixroostSpacing
 import app.pixroost.designsystem.ui.component.LabeledIconButton
 import app.pixroost.feature.library.resources.Res
 import app.pixroost.feature.library.resources.photo_fit
+import app.pixroost.feature.library.resources.photo_next
+import app.pixroost.feature.library.resources.photo_previous
 import app.pixroost.feature.library.resources.photo_zoom_in
 import app.pixroost.feature.library.resources.photo_zoom_out
+import app.pixroost.feature.library.ui.model.LibraryPhotoNavigation
 import org.jetbrains.compose.resources.stringResource
 
 @Composable
-internal fun LibraryPhotoToolbar(zoom: LibraryPhotoZoom) {
+internal fun LibraryPhotoToolbar(
+    zoom: LibraryPhotoZoom?,
+    navigation: LibraryPhotoNavigation,
+    focus: LibraryPhotoFocus,
+) {
     Row(
         Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(PixroostSpacing.space8, Alignment.CenterHorizontally),
     ) {
         LabeledIconButton(
+            stringResource(Res.string.photo_previous),
+            { navigation.previous?.invoke() },
+            focus.arrowButton(false).testTag("photo-previous"),
+            enabled = navigation.previous != null,
+        ) { LibraryPhotoChevron(false) }
+        LabeledIconButton(
             stringResource(Res.string.photo_zoom_out),
-            { zoom.step(false) },
+            { zoom?.step(false) },
             Modifier.testTag("photo-minus"),
-            enabled = zoom.scale > 1f,
+            enabled = zoom != null && zoom.scale > 1f,
         ) { LibraryZoomIcon(false) }
         LabeledIconButton(
             stringResource(Res.string.photo_fit),
-            zoom::reset,
+            { zoom?.reset() },
             Modifier.testTag("photo-fit"),
-            enabled = zoom.scale > 1f,
+            enabled = zoom != null && zoom.scale > 1f,
         ) {
             val ink = LocalContentColor.current
             Canvas(Modifier) {
@@ -52,9 +65,15 @@ internal fun LibraryPhotoToolbar(zoom: LibraryPhotoZoom) {
         }
         LabeledIconButton(
             stringResource(Res.string.photo_zoom_in),
-            { zoom.step(true) },
+            { zoom?.step(true) },
             Modifier.testTag("photo-plus"),
-            enabled = zoom.scale < LibraryPhotoConstants.MAX_ZOOM,
+            enabled = zoom != null && zoom.scale < LibraryPhotoConstants.MAX_ZOOM,
         ) { LibraryZoomIcon(true) }
+        LabeledIconButton(
+            stringResource(Res.string.photo_next),
+            { navigation.next?.invoke() },
+            focus.arrowButton(true).testTag("photo-next"),
+            enabled = navigation.next != null,
+        ) { LibraryPhotoChevron(true) }
     }
 }

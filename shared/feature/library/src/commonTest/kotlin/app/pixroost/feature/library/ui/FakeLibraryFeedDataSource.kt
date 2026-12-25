@@ -3,11 +3,14 @@ package app.pixroost.feature.library.ui
 import app.pixroost.feature.library.data.LibraryFeedDataSource
 import app.pixroost.library.domain.model.LibraryCursor
 import app.pixroost.library.domain.model.LibraryPage
+import app.pixroost.library.domain.model.LibraryPhotoNeighbours
 import app.pixroost.library.domain.model.LibraryQuery
 import app.pixroost.library.domain.model.LibrarySourceSummary
 import app.pixroost.library.domain.model.LibraryTimelineEntry
 import app.pixroost.sources.api.domain.model.SourceKind
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
 
@@ -27,6 +30,13 @@ internal class FakeLibraryFeedDataSource : LibraryFeedDataSource {
     var readMonth: suspend (LocalDate?) -> LibraryPage = { month -> FeedTestData.page(month, 2) }
 
     override fun observeInvalidation() = invalidations
+
+    var neighbours: (LibraryCursor, LibraryQuery) -> Flow<LibraryPhotoNeighbours> = { _, _ ->
+        flowOf(LibraryPhotoNeighbours(null, null))
+    }
+
+    override fun observePhotoNeighbours(cursor: LibraryCursor, query: LibraryQuery): Flow<LibraryPhotoNeighbours> =
+        neighbours(cursor, query)
 
     override suspend fun getPage(
         pageSize: Int,

@@ -10,6 +10,7 @@ import app.pixroost.feature.library.ui.model.LibraryGridDensity
 import app.pixroost.library.domain.model.LibraryCursor
 import app.pixroost.library.domain.model.LibraryFilter
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -41,6 +42,20 @@ class LibraryFeedController(
     private var refreshPending = false
     private var observing = true
 
+    internal val photos = LibraryFeedPhotos(data) { item ->
+        submit {
+            val current = state.value
+            val loaded = current.groups.any { group -> group.items.any { it.assetId == item.assetId } }
+            val cursor = LibraryCursor(item.takenAt, item.assetId)
+            val target = LibraryFeedWindow(LibraryFeedWindow.Start.AtAsset(cursor))
+            when {
+                !loaded || current.loading -> LibraryFeedLoad.Refresh(current.filter, target, resetPosition = true)
+                failed != null -> LibraryFeedLoad.Refresh(current.filter, window)
+                else -> null
+            }
+        }
+    }
+
     init {
         observe()
     }
@@ -65,7 +80,7 @@ class LibraryFeedController(
 
     fun selectFilter(filter: LibraryFilter) = submit {
         LibraryFeedLoad.Refresh(filter, LibraryFeedWindow(), resetPosition = true)
-            .takeIf { filter != state.value.filter }
+            .takeIf { filter != state.value.filter || window.start is LibraryFeedWindow.Start.AtAsset }
     }
 
     fun jumpToMonth(monthStart: LocalDate?) = submit { LibraryFeedLoad.Seek(monthStart) }
@@ -94,7 +109,7 @@ class LibraryFeedController(
     }
 
     private fun submit(load: () -> LibraryFeedLoad?) {
-        scope.launch { mutex.withLock { load()?.let(::start) } }
+        scope.launch(start = CoroutineStart.UNDISPATCHED) { mutex.withLock { load()?.let(::start) } }
     }
 
     private fun invalidate() {

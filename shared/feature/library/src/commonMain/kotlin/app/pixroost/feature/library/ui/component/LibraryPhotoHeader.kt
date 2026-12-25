@@ -28,8 +28,13 @@ import app.pixroost.feature.library.resources.where_title
 import org.jetbrains.compose.resources.stringResource
 
 @Composable
-internal fun LibraryPhotoHeader(fileName: String?, onClose: () -> Unit, onWhere: () -> Unit, detailsOpen: Boolean) {
-    val focus = remember { FocusRequester() }
+internal fun LibraryPhotoHeader(
+    fileName: String?,
+    onClose: () -> Unit,
+    onWhere: () -> Unit,
+    detailsOpen: Boolean,
+    focus: FocusRequester,
+) {
     val whereFocus = remember { FocusRequester() }
     var previousDetails by remember { mutableStateOf(detailsOpen) }
     LaunchedEffect(Unit) {

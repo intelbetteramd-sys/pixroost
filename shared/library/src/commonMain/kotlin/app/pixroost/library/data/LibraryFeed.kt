@@ -5,7 +5,9 @@ import app.pixroost.database.PixroostDatabase
 import app.pixroost.database.entity.AssetEntity
 import app.pixroost.library.domain.groupByCaptureDate
 import app.pixroost.library.domain.model.LibraryCursor
+import app.pixroost.library.domain.model.LibraryItem
 import app.pixroost.library.domain.model.LibraryPage
+import app.pixroost.library.domain.model.LibraryPhotoNeighbours
 import app.pixroost.library.domain.model.LibraryQuery
 import app.pixroost.library.domain.model.LibraryTimelineEntry
 import app.pixroost.library.domain.validatePageSize
@@ -23,6 +25,18 @@ internal class LibraryFeed(private val database: PixroostDatabase) {
         val selection = LibraryFeedSelection(query.filter)
         return readPage(pageSize, timeZone, selection) { limit -> readAfter(limit, cursor, selection) }
     }
+
+    suspend fun getPhotoNeighbours(cursor: LibraryCursor, query: LibraryQuery): LibraryPhotoNeighbours =
+        database.withReadTransaction {
+            val (filter, sourceId) = LibraryFeedSelection(query.filter)
+            val current = database.assetDao().getById(cursor.assetId)
+            val takenAt = if (current == null) cursor.takenAt?.toEpochMilliseconds() else current.takenAt
+            val neighbours = database.assetPhotoNeighbourDao()
+            val previous = neighbours.getPreviousPhoto(takenAt, cursor.assetId, filter, sourceId)
+            val next = neighbours.getNextPhoto(takenAt, cursor.assetId, filter, sourceId)
+            val items = readItems(listOfNotNull(previous, next), sourceId).associateBy { it.assetId }
+            LibraryPhotoNeighbours(previous?.let { items.getValue(it.id) }, next?.let { items.getValue(it.id) })
+        }
 
     suspend fun seekMonth(
         monthStart: LocalDate?,
@@ -112,12 +126,7 @@ internal class LibraryFeed(private val database: PixroostDatabase) {
         validatePageSize(pageSize)
         return database.withReadTransaction {
             val rows = readRows(pageSize + 1)
-            val pageRows = rows.take(pageSize)
-            val assetIds = pageRows.map { it.id }
-            val index = database.instanceIndexDao()
-            val copies = index.getBestAccessibleCopies(assetIds, selection.sourceId).associateBy { it.assetId }
-            val locations = index.getPresentLocations(assetIds).groupBy({ it.assetId }, LibraryMappings::location)
-            val items = pageRows.map { LibraryMappings.item(it, copies.getValue(it.id), locations.getValue(it.id)) }
+            val items = readItems(rows.take(pageSize), selection.sourceId)
             val next = if (rows.size > pageSize) {
                 items.last().let { LibraryCursor(it.takenAt, it.assetId) }
             } else {
@@ -127,6 +136,15 @@ internal class LibraryFeed(private val database: PixroostDatabase) {
             val counted = LibraryDayCounts(dao, timeZone, selection).attach(groups)
             LibraryPage(counted, next)
         }
+    }
+
+    private suspend fun readItems(rows: List<AssetEntity>, sourceId: Long?): List<LibraryItem> {
+        if (rows.isEmpty()) return emptyList()
+        val assetIds = rows.map { it.id }
+        val index = database.instanceIndexDao()
+        val copies = index.getBestAccessibleCopies(assetIds, sourceId).associateBy { it.assetId }
+        val locations = index.getPresentLocations(assetIds).groupBy({ it.assetId }, LibraryMappings::location)
+        return rows.map { LibraryMappings.item(it, copies.getValue(it.id), locations.getValue(it.id)) }
     }
 
     private suspend fun readAfter(

@@ -11,6 +11,7 @@ import app.pixroost.app.navigation.AppSections
 import app.pixroost.app.ui.PixroostApp
 import app.pixroost.designsystem.theme.PixroostFormFactor
 import app.pixroost.feature.library.ui.model.LibraryDetailsState
+import app.pixroost.feature.library.ui.model.LibraryPhotoNavigation
 import app.pixroost.feature.library.ui.model.LibraryPhotoState
 import coil3.ImageLoader
 
@@ -21,7 +22,16 @@ internal fun LibraryPhotoVisualContent(
     loader: ImageLoader,
     showWhere: Boolean,
     permission: Boolean,
+    kind: String,
 ) {
+    val navigation = if (kind == "navigation-error") {
+        LibraryPhotoNavigation(retry = {})
+    } else {
+        LibraryPhotoNavigation(
+            previous = if (kind == "first" || kind == "single") null else ({}),
+            next = if (kind == "last" || kind == "single") null else ({}),
+        )
+    }
     val platform = if (case.formFactor == PixroostFormFactor.Desktop) AppPlatform.Desktop else AppPlatform.Mobile
     val details = if (showWhere) LibraryDetailsVisualFixtures.state else LibraryDetailsState()
     CompositionLocalProvider(LocalDensity provides Density(1f, case.fontScale)) {
@@ -34,8 +44,17 @@ internal fun LibraryPhotoVisualContent(
         ) {
             LibraryDetailsLayout(details, {
             }, {}, {}, { item, modifier -> LibraryCopyPreview(item, loader, modifier) }) { _, _ ->
-                LibraryPhotoLayout(photo, {
-                }, {}, {}, {}, detailsOpen = showWhere, needsOriginalPermission = permission) { _, selected ->
+                LibraryPhotoLayout(
+                    state = photo,
+                    onOpen = {},
+                    onClose = {},
+                    onWhere = {},
+                    onRetry = {},
+                    detailsOpen = showWhere,
+                    accessError = photo.error.takeIf { permission },
+                    needsOriginalPermission = permission,
+                    navigation = navigation,
+                ) { _, selected ->
                     LibraryScreen(
                         LibraryDetailsVisualFixtures.feed,
                         {},

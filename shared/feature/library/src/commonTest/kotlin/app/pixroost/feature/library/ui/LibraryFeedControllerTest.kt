@@ -24,6 +24,32 @@ import kotlin.test.assertTrue
 @OptIn(ExperimentalCoroutinesApi::class)
 class LibraryFeedControllerTest {
     @Test
+    fun returningToLoadedPhotoDropsFailedWindowAndResumesInvalidations() = runTest {
+        val data = FakeLibraryFeedDataSource().apply {
+            readPage = { cursor, _ ->
+                check(cursor == null) { "Unavailable second window" }
+                FeedTestData.page(null, 1)
+            }
+        }
+        val controller = LibraryFeedController(data, backgroundScope, TimeZone.UTC)
+        runCurrent()
+        controller.photos.reveal(FeedTestData.item(2))
+        runCurrent()
+        assertNotNull(controller.state.value.error)
+        controller.photos.reveal(FeedTestData.item(1))
+        runCurrent()
+        assertNull(controller.state.value.error)
+        val reads = data.pageCalls.size
+        controller.retry()
+        runCurrent()
+        assertEquals(reads, data.pageCalls.size)
+        data.invalidations.emit(Unit)
+        runCurrent()
+        assertEquals(reads + 1, data.pageCalls.size)
+        assertNull(data.pageCalls.last().cursor)
+    }
+
+    @Test
     fun `loads one append at a time and merges a day across pages`() = runTest {
         val cursor = LibraryCursor(null, 1)
         val append = CompletableDeferred<LibraryPage>()

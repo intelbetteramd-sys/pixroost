@@ -57,9 +57,10 @@ fun LibraryScreen(
     onSelectDensity: (Int) -> Unit = {},
     windowWidthDp: Dp? = null,
     selectedAssetId: Long? = null,
+    photoOpen: Boolean = false,
 ) {
     val grid = rememberLazyGridState()
-    val focus = LibraryFeedFocus.rememberFocus(selectedAssetId, grid)
+    val focus = LibraryFeedFocus.rememberFocus(selectedAssetId, grid, state, photoOpen)
 
     val desktop = PixroostTokens.formFactor == PixroostFormFactor.Desktop
     val background = if (desktop) PixroostTokens.colors.surface else PixroostTokens.colors.background

@@ -45,11 +45,13 @@ class LibraryPhotoController(
     fun pause() = change {
         generation++
         observation?.cancel()
-        mutableState.value = state.value.copy(image = null, loading = false, error = null)
+        observation = null
+        mutableState.value = state.value.copy(original = null, image = null, loading = false, error = null)
     }
 
     fun updateAccess(access: LibraryPhotoAccess) = change {
-        if (state.value.access != access) select(state.value.selectedItem, access)
+        val selected = state.value.selectedItem
+        if (state.value.access != access || (selected != null && observation == null)) select(selected, access)
     }
 
     private fun change(action: () -> Unit) {

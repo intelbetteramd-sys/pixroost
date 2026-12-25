@@ -7,6 +7,8 @@ internal object LibraryPhotoConstants {
     const val WHEEL_STEP = 1.2f
     const val ICON_DIVISOR = 6f
     const val PAN_STEP = 0.1f
+    const val SWIPE_WIDTH = 0.2f
+    const val SWIPE_DOMINANCE = 1.5f
     const val PERCENT = 100
     const val HEADER_HEIGHT_DIVISOR = 2
 }
