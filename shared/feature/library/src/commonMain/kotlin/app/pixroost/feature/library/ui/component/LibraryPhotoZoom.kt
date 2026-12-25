@@ -36,7 +36,7 @@ internal class LibraryPhotoZoom(private val image: IntSize) {
     fun step(increase: Boolean) {
         val steps = LibraryPhotoConstants.ZOOM_STEPS
         val target = if (increase) steps.firstOrNull { it > scale } else steps.lastOrNull { it < scale }
-        if (target != null) transform(target / scale, centre)
+        if (target != null) applyScale(target, centre, Offset.Zero)
     }
 
     private fun fit() = min(viewport.width.toFloat() / image.width, viewport.height.toFloat() / image.height)
@@ -47,8 +47,12 @@ internal class LibraryPhotoZoom(private val image: IntSize) {
 
     fun transform(factor: Float, pivot: Offset, pan: Offset = Offset.Zero) {
         if (!factor.isFinite() || factor <= 0f) return
+        applyScale((scale * factor).coerceIn(1f, LibraryPhotoConstants.MAX_ZOOM), pivot, pan)
+    }
+
+    private fun applyScale(target: Float, pivot: Offset, pan: Offset) {
         val old = scale
-        scale = (scale * factor).coerceIn(1f, LibraryPhotoConstants.MAX_ZOOM)
+        scale = target
         val relative = pivot - centre
         offset = clamp(relative + (offset - relative) * (scale / old) + pan)
     }

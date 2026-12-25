@@ -8,6 +8,23 @@ import kotlin.test.assertEquals
 
 class LibraryPhotoZoomTest {
     @Test
+    fun buttonsReachExactStepsAfterContinuousZoom() {
+        val zoom = LibraryPhotoZoom(IntSize(400, 400))
+        zoom.resize(IntSize(400, 400))
+        zoom.transform(1.21f, Offset.Zero)
+        zoom.step(true)
+        assertEquals(1.5f, zoom.scale)
+        zoom.step(true)
+        assertEquals(2f, zoom.scale)
+        zoom.reset()
+        zoom.transform(3.08f, Offset.Zero)
+        zoom.step(true)
+        assertEquals(4f, zoom.scale)
+        zoom.step(false)
+        assertEquals(3f, zoom.scale)
+    }
+
+    @Test
     fun landscapeKeepsShortAxisCentredAndScalesAroundPointer() {
         val zoom = LibraryPhotoZoom(IntSize(800, 400))
         zoom.resize(IntSize(400, 400))
