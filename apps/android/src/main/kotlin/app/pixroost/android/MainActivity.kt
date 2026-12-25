@@ -92,12 +92,12 @@ class MainActivity : ComponentActivity() {
         val result = appCatching({ PermissionDeniedError() }) {
             originalPermissionRequest.launch(Manifest.permission.ACCESS_MEDIA_LOCATION)
         }
-        if (result is AppResult.Failure) library.runtime?.connections?.reportError(result.error)
+        if (result is AppResult.Failure) library.reportPermissionError(result.error)
     }
 
     private fun launchGalleryPermissionRequest(requested: Array<String>) {
         val result = appCatching({ PermissionDeniedError() }) { permissionRequest.launch(requested) }
-        if (result is AppResult.Failure) library.runtime?.connections?.reportError(result.error)
+        if (result is AppResult.Failure) library.reportPermissionError(result.error)
     }
 
     private fun openGallerySettings() {
@@ -107,6 +107,6 @@ class MainActivity : ComponentActivity() {
             startActivity(target)
             library.openPermissionSettings()
         }
-        if (result is AppResult.Failure) library.runtime?.connections?.reportError(result.error)
+        if (result is AppResult.Failure) library.reportPermissionError(result.error)
     }
 }
