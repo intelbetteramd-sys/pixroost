@@ -14,7 +14,6 @@ import app.pixroost.sources.api.domain.MediaSource
 import app.pixroost.sources.api.domain.model.ChangeBatch
 import app.pixroost.sources.api.domain.model.RemoteRef
 import app.pixroost.sources.api.domain.model.SyncCursor
-import app.pixroost.sources.api.domain.model.SyncMode
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 
@@ -30,20 +29,23 @@ internal class LibraryIndex(private val database: PixroostDatabase) {
 
     suspend fun clearCursor(source: MediaSource) = write(source) { sources.clearSyncCursor(source.id) }
 
-    suspend fun applyFullPage(source: MediaSource, page: ChangeBatch, seenAt: Long, clearCursor: Boolean) =
+    suspend fun applyFullPage(source: MediaSource, page: ChangeBatch, full: LibraryFullScan, clearCursor: Boolean) =
         write(source) {
             if (clearCursor) sources.clearSyncCursor(source.id)
-            applyPage(page, seenAt, applyRemovals = false)
+            applyPage(page, full.seenAt, applyRemovals = false, full = full)
         }
 
     suspend fun finishFull(
         source: MediaSource,
-        seenKeys: Set<String>,
+        full: LibraryFullScan,
         cursor: SyncCursor?,
         syncedAt: Long,
         completeCoverage: Boolean,
     ) = write(source) {
-        reconcileFull(source.id, seenKeys, completeCoverage)
+        val affected = mutableSetOf<Long>()
+        for (replacement in full.replacements) upserts.apply(replacement, full.seenAt, affected)
+        refreshBest(affected)
+        reconcileFull(source.id, full.seenKeys, completeCoverage)
         sources.finishSync(source.id, cursor?.value, syncedAt)
     }
 
@@ -80,10 +82,15 @@ internal class LibraryIndex(private val database: PixroostDatabase) {
         return row
     }
 
-    private suspend fun applyPage(page: ChangeBatch, seenAt: Long, applyRemovals: Boolean) {
+    private suspend fun applyPage(
+        page: ChangeBatch,
+        seenAt: Long,
+        applyRemovals: Boolean,
+        full: LibraryFullScan? = null,
+    ) {
         val affectedAssets = mutableSetOf<Long>()
         for (media in page.upserts) {
-            upserts.apply(media, seenAt, affectedAssets, deferVisibility = page.mode == SyncMode.FULL)
+            upserts.apply(media, seenAt, affectedAssets, full)
         }
         if (applyRemovals) {
             for (ref in page.removed) markRemoved(ref)?.let { affectedAssets.add(it) }

@@ -3,6 +3,7 @@ package app.pixroost.library.data
 import app.pixroost.core.result.AppResult
 import app.pixroost.core.result.PermissionDeniedError
 import app.pixroost.database.model.InstanceState
+import app.pixroost.library.domain.model.LibraryCopyAvailability
 import app.pixroost.library.domain.model.LibraryFilter
 import app.pixroost.library.domain.model.LibraryQuery
 import app.pixroost.sources.api.domain.MediaSource
@@ -17,6 +18,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
@@ -28,6 +30,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import app.pixroost.database.model.SourceKind as DbSourceKind
 
@@ -107,10 +110,11 @@ class LibraryAccessibilityTest {
         val b = fixture.media(gallery, "b")
         scanGallery(gallery, a)
         scanGallery(gallery, b)
-        val page = fixture.batch(gallery, listOf(a), coverage = InventoryCoverage.ACCESSIBLE_ONLY)
+        val c = fixture.media(gallery, "c")
+        val page = fixture.batch(gallery, listOf(a, c), coverage = InventoryCoverage.ACCESSIBLE_ONLY)
         val incomplete = fixture.batch(
             gallery,
-            listOf(a),
+            listOf(a, c),
             cursor = SyncCursor(gallery, "incomplete"),
             complete = false,
             coverage = InventoryCoverage.ACCESSIBLE_ONLY,
@@ -135,6 +139,7 @@ class LibraryAccessibilityTest {
         terminalApplied.await()
         assertSelectionB(gallery)
         scan.cancelAndJoin()
+        fixture.reopen()
         assertSelectionB(gallery)
 
         fixture.execute(
@@ -145,7 +150,57 @@ class LibraryAccessibilityTest {
         )
         val final = fixture.fake(gallery, null to listOf(page), kind = SourceKind.DEVICE_GALLERY)
         assertIs<AppResult.Failure>(library.synchronize(final))
+        fixture.reopen()
         assertSelectionB(gallery)
+        fixture.execute("DROP TRIGGER reject_visibility_commit")
+        val hidden = fixture.copy(gallery, "c")
+        scanGallery(gallery, c)
+        assertEquals(listOf("c"), fixture.keys())
+        assertEquals(hidden.id, fixture.copy(gallery, "c").id)
+        assertEquals(InstanceState.PRESENT, fixture.copy(gallery, "b").state)
+        assertEquals(c.ref, library.observeOriginal(hidden.assetId).first()?.ref)
+    }
+
+    @Test
+    fun `a new revision of a visible photo waits for full publication`() = runTest {
+        val gallery = fixture.connect(DbSourceKind.DEVICE_GALLERY)
+        val first = fixture.media(gallery, "b")
+        scanGallery(gallery, first)
+        val before = fixture.copy(gallery, "b")
+        val second = fixture.media(gallery, "b", revision = "r2")
+        fixture.execute(
+            """
+            CREATE TRIGGER reject_revision BEFORE UPDATE OF last_sync_at ON source
+            BEGIN SELECT RAISE(ABORT, 'fixture rejection'); END
+            """.trimIndent(),
+        )
+        val page = fixture.batch(gallery, listOf(second), coverage = InventoryCoverage.ACCESSIBLE_ONLY)
+        val broken = fixture.fake(gallery, null to listOf(page), kind = SourceKind.DEVICE_GALLERY)
+        assertIs<AppResult.Failure>(library.synchronize(broken))
+        fixture.reopen()
+        fixture.execute("DROP TRIGGER reject_revision")
+        assertEquals(before, fixture.copy(gallery, "b"))
+        assertEquals(first.ref, library.observeOriginal(before.assetId).first()?.ref)
+        scanGallery(gallery, second)
+        val after = fixture.copy(gallery, "b")
+        assertEquals(before.id, after.id)
+        assertEquals(second.ref, library.observeOriginal(after.assetId).first()?.ref)
+    }
+
+    @Test
+    fun `the last occurrence of a staged key wins even when it restores the prior revision`() = runTest {
+        val source = fixture.connect()
+        val first = fixture.media(source, "b")
+        fixture.full(source, first)
+        val before = fixture.copy(source, "b")
+        val revised = fixture.media(source, "b", revision = "r2")
+        val pages = listOf(
+            fixture.batch(source, listOf(revised), SyncCursor(source, "partial"), complete = false),
+            fixture.batch(source, listOf(first)),
+        )
+        assertIs<AppResult.Success<Unit>>(library.synchronize(fixture.fake(source, null to pages)))
+        assertEquals(before, fixture.copy(source, "b"))
+        assertEquals(first.ref, library.observeOriginal(before.assetId).first()?.ref)
     }
 
     @Test
@@ -179,6 +234,15 @@ class LibraryAccessibilityTest {
 
     private suspend fun assertSelectionB(sourceId: Long) {
         assertEquals(listOf("b"), fixture.keys())
+        val hidden = fixture.copy(sourceId, "c")
+        assertFalse(hidden.isAccessible)
+        assertEquals(1L, library.getTimeline(TimeZone.UTC).single().count)
+        assertEquals(1L, library.getSources().single().itemCount)
+        assertTrue(fixture.database.instanceIndexDao().getPresentLocations(listOf(hidden.assetId)).isEmpty())
+        val details = assertNotNull(library.observeDetails(hidden.assetId).first())
+        assertNull(details.previewItem)
+        assertEquals(LibraryCopyAvailability.Inaccessible, details.copies.single().availability)
+        assertNull(library.observeOriginal(hidden.assetId).first())
         assertFalse(fixture.copy(sourceId, "a").isAccessible)
         assertTrue(fixture.copy(sourceId, "b").isAccessible)
         assertEquals(InstanceState.PRESENT, fixture.copy(sourceId, "a").state)

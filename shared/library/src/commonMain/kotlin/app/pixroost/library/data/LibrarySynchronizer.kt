@@ -28,7 +28,7 @@ internal class LibrarySynchronizer(private val index: LibraryIndex, private val 
 
     private suspend fun collectCycle(source: MediaSource, cursor: SyncCursor?) {
         val seenAt = clock.now().toEpochMilliseconds()
-        val seenKeys = mutableSetOf<String>()
+        val full = LibraryFullScan(seenAt)
         val deltas = mutableListOf<ChangeBatch>()
         var mode: SyncMode? = null
         var completeCoverage = true
@@ -45,8 +45,8 @@ internal class LibrarySynchronizer(private val index: LibraryIndex, private val 
             completeCoverage = completeCoverage && page.coverage == InventoryCoverage.COMPLETE
             when (page.mode) {
                 SyncMode.FULL -> {
-                    index.applyFullPage(source, page, seenAt, clearCursor = mode == null && cursor != null)
-                    page.upserts.mapTo(seenKeys) { it.ref.key }
+                    index.applyFullPage(source, page, full, clearCursor = mode == null && cursor != null)
+                    page.upserts.mapTo(full.seenKeys) { it.ref.key }
                 }
 
                 SyncMode.DELTA -> deltas.add(page)
@@ -60,7 +60,7 @@ internal class LibrarySynchronizer(private val index: LibraryIndex, private val 
         val checkpoint = last.nextCursor.takeIf { completeCoverage }
         val syncedAt = clock.now().toEpochMilliseconds()
         when (last.mode) {
-            SyncMode.FULL -> index.finishFull(source, seenKeys, checkpoint, syncedAt, completeCoverage)
+            SyncMode.FULL -> index.finishFull(source, full, checkpoint, syncedAt, completeCoverage)
             SyncMode.DELTA -> index.finishDelta(source, deltas, checkpoint, seenAt, syncedAt, completeCoverage)
         }
     }

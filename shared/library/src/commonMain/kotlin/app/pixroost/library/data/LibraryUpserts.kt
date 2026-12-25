@@ -14,17 +14,21 @@ internal class LibraryUpserts(
     private val instances: InstanceDao,
     private val instanceIndex: InstanceIndexDao,
 ) {
-    suspend fun apply(media: SourceMedia, seenAt: Long, affectedAssets: MutableSet<Long>, deferVisibility: Boolean) {
+    suspend fun apply(
+        media: SourceMedia,
+        seenAt: Long,
+        affectedAssets: MutableSet<Long>,
+        full: LibraryFullScan? = null,
+    ) {
         val previous = instances.findBySourceAndKey(media.ref.sourceId, media.ref.key)
         val oldAsset = previous?.let { checkNotNull(assets.getById(it.assetId)) }
         val reportedSha = parseReportedHex(media.sha256, LibraryConstants.SHA256_HEX_LENGTH)
         val changed = previous != null && contentChanged(previous, checkNotNull(oldAsset), media, reportedSha)
+        val published = previous?.state == InstanceState.PRESENT && previous.isAccessible
+        if (published && full?.defer(media, checkNotNull(previous), changed, reportedSha) == true) return
         val assetId = resolveAsset(media, previous, oldAsset, reportedSha, changed)
 
-        val verified = previous?.takeIf {
-            !changed && it.revision != null && it.hashedRevision == it.revision && it.verifiedAt != null &&
-                it.sha256?.size == LibraryConstants.SHA256_HEX_LENGTH / 2
-        }
+        val verified = verifiedCopy(previous, changed)
         val copy = InstanceEntity(
             id = previous?.id ?: 0,
             assetId = assetId,
@@ -46,11 +50,16 @@ internal class LibraryUpserts(
             verifiedAt = verified?.verifiedAt,
             lastSeenAt = seenAt,
             // A replayed FULL page preserves the published mask until the full stream succeeds.
-            isAccessible = !deferVisibility || previous?.isAccessible != false,
+            isAccessible = full == null || published,
         )
         if (previous == null) instances.insert(copy) else instances.update(copy)
         affectedAssets.add(assetId)
         if (oldAsset != null) affectedAssets.add(oldAsset.id)
+    }
+
+    private fun verifiedCopy(previous: InstanceEntity?, changed: Boolean) = previous?.takeIf {
+        !changed && it.revision != null && it.hashedRevision == it.revision && it.verifiedAt != null &&
+            it.sha256?.size == LibraryConstants.SHA256_HEX_LENGTH / 2
     }
 
     private suspend fun resolveAsset(
