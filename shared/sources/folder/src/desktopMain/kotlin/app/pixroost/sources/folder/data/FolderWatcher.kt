@@ -9,20 +9,17 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import java.io.IOException
-import java.nio.file.FileVisitResult
-import java.nio.file.Files
-import java.nio.file.LinkOption
 import java.nio.file.Path
-import java.nio.file.SimpleFileVisitor
-import java.nio.file.StandardWatchEventKinds
 import java.nio.file.WatchKey
 import java.nio.file.WatchService
-import java.nio.file.attribute.BasicFileAttributes
 import java.util.concurrent.TimeUnit
-import kotlin.coroutines.CoroutineContext
 
 /** Events are invalidations, never proof that a file disappeared. Every subscription owns its watcher. */
-internal class FolderWatcher(root: Path, private val dispatchers: DispatcherProvider) {
+internal class FolderWatcher(
+    root: Path,
+    private val dispatchers: DispatcherProvider,
+    private val access: NioFolderAccess = NioFolderAccess(),
+) {
     private class Registration(val key: WatchKey, val identity: String?) {
         fun matches(currentIdentity: String?): Boolean =
             currentIdentity != null && identity == currentIdentity && key.isValid
@@ -30,19 +27,21 @@ internal class FolderWatcher(root: Path, private val dispatchers: DispatcherProv
 
     private val root = root.toAbsolutePath().normalize()
 
-    fun events(): Flow<AppResult<Unit>> = flow<AppResult<Unit>> {
+    fun events(expected: FolderRootIdentity = FolderRootIdentity(null)): Flow<AppResult<Unit>> = flow<AppResult<Unit>> {
         val context = currentCoroutineContext()
+        val boundary = NioFolderBoundary(root, context)
+        expected.verify(boundary.rootIdentity)
         root.fileSystem.newWatchService().use { service ->
             val keys = mutableMapOf<Path, Registration>()
-            val identity = rootIdentity()
-            register(service, keys, context)
+            register(service, keys, boundary)
             emit(AppResult.Success(Unit))
             while (true) {
                 context.ensureActive()
-                check(rootIdentity() == identity) { "The watched folder identity changed" }
+                boundary.directory(root)
+                expected.verify(boundary.rootIdentity)
                 if (pollChanged(service, keys)) {
                     // Re-register the current tree before handing off the signal, including newly created directories.
-                    register(service, keys, context)
+                    register(service, keys, boundary)
                     emit(AppResult.Success(Unit))
                 }
             }
@@ -64,44 +63,29 @@ internal class FolderWatcher(root: Path, private val dispatchers: DispatcherProv
         }
     }
 
-    private fun rootIdentity(): String? {
-        var path = root.root
-        for (part in root) {
-            path = path.resolve(part)
-            val attributes = Files.readAttributes(path, BasicFileAttributes::class.java, LinkOption.NOFOLLOW_LINKS)
-            if (!attributes.isDirectory || attributes.isSymbolicLink || attributes.isOther) throw IOException()
-        }
-        return FolderFileIdentity.read(
-            root,
-            Files.readAttributes(root, BasicFileAttributes::class.java, LinkOption.NOFOLLOW_LINKS),
-        )
-    }
-
-    private fun register(service: WatchService, keys: MutableMap<Path, Registration>, context: CoroutineContext) {
+    private fun register(service: WatchService, keys: MutableMap<Path, Registration>, boundary: NioFolderBoundary) {
         val next = mutableMapOf<Path, Registration>()
-        Files.walkFileTree(
-            root,
-            object : SimpleFileVisitor<Path>() {
-                override fun preVisitDirectory(dir: Path, attrs: BasicFileAttributes): FileVisitResult {
-                    context.ensureActive()
-                    if (attrs.isSymbolicLink || attrs.isOther) return FileVisitResult.SKIP_SUBTREE
-                    val identity = FolderFileIdentity.read(dir, attrs)
-                    val existing = keys[dir]
-                    next[dir] = if (existing != null && existing.matches(identity)) {
-                        existing
-                    } else {
-                        val key = dir.register(
-                            service,
-                            StandardWatchEventKinds.ENTRY_CREATE,
-                            StandardWatchEventKinds.ENTRY_MODIFY,
-                            StandardWatchEventKinds.ENTRY_DELETE,
-                        )
-                        Registration(key, identity)
-                    }
-                    return FileVisitResult.CONTINUE
+        val pending = ArrayDeque<Path>()
+        pending.addLast(root)
+        while (pending.isNotEmpty()) {
+            val dir = pending.removeLast()
+            val identity = boundary.directory(dir).ancestry.last().fileId
+            val existing = keys[dir]
+            next[dir] = if (existing != null && existing.matches(identity)) {
+                existing
+            } else {
+                Registration(access.register(dir, service), identity)
+            }
+            boundary.directory(dir)
+            access.entries(dir).use { entries ->
+                for (entry in entries) {
+                    val attributes = boundary.attributes(entry)
+                    if (attributes.isDirectory && !boundary.isExcluded(attributes)) pending.addLast(entry)
                 }
-            },
-        )
+            }
+        }
+        // Directory mtimes may change during registration. Verify the pinned ancestry before signalling readiness.
+        boundary.directory(root)
         val retained = next.values.map { it.key }.toSet()
         for (key in keys.values.map { it.key }.distinct()) {
             if (key !in retained) key.cancel()

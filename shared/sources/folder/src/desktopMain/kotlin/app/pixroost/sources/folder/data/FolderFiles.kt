@@ -7,9 +7,9 @@ import kotlin.coroutines.CoroutineContext
 /** Blocking filesystem operations run on the caller's I/O dispatcher. */
 internal interface FolderFiles {
     suspend fun rootIdentity(): String?
-    suspend fun scan(): FolderSnapshot
+    suspend fun scan(verifyRoot: (String?) -> Unit = {}): FolderSnapshot
 
-    suspend fun open(ref: RemoteRef): RawSource
+    suspend fun open(ref: RemoteRef, expectedRoot: String? = null): RawSource
 
     suspend fun validateOriginal(ref: RemoteRef, maxBytes: Long, rootIdentity: String): RemoteRef =
         throw UnsupportedOperationException()

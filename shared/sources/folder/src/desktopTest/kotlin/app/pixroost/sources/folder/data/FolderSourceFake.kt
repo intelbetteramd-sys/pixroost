@@ -22,7 +22,8 @@ internal class FolderSourceFake : FolderFiles {
         }
     }
 
-    override suspend fun scan(): FolderSnapshot {
+    override suspend fun scan(verifyRoot: (String?) -> Unit): FolderSnapshot {
+        verifyRoot(snapshot.rootIdentity)
         beforeScan()
         return snapshot
     }
@@ -35,7 +36,7 @@ internal class FolderSourceFake : FolderFiles {
     override suspend fun thumbnail(ref: RemoteRef, sizePx: Int, rootIdentity: String): ByteArray =
         throw UnsupportedOperationException()
 
-    override suspend fun open(ref: RemoteRef): RawSource {
+    override suspend fun open(ref: RemoteRef, expectedRoot: String?): RawSource {
         beforeOpen()
         return Stream().also(streams::add)
     }

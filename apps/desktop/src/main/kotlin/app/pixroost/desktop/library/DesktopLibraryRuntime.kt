@@ -60,7 +60,7 @@ internal class DesktopLibraryRuntime(directory: Path) {
         TimeZone.currentSystemDefault(),
     )
 
-    private val selections = ConcurrentLinkedQueue<Path>()
+    private val selections = ConcurrentLinkedQueue<DesktopFolderSources.Selection>()
     private val requests = Channel<Unit>(Channel.CONFLATED)
     private val scanRequested = AtomicBoolean()
     private val restartWatchers = AtomicBoolean()
@@ -110,8 +110,17 @@ internal class DesktopLibraryRuntime(directory: Path) {
     }
 
     private fun connect(path: Path) {
-        selections.add(path)
-        requestRefresh()
+        // Pin the choice on I/O before it can wait behind debounce, restore or an earlier scan.
+        workerScope.launch {
+            when (val choice = appCatching({ StorageError() }) { folders.capture(path) }) {
+                is AppResult.Success -> {
+                    selections.add(choice.value)
+                    requestRefresh()
+                }
+
+                is AppResult.Failure -> connections.reportError(choice.error)
+            }
+        }
     }
 
     private fun requestScan() {
@@ -127,8 +136,8 @@ internal class DesktopLibraryRuntime(directory: Path) {
     private suspend fun registerSelections(): AppResult<Unit> {
         var result: AppResult<Unit> = AppResult.Success(Unit)
         while (true) {
-            val path = selections.poll() ?: break
-            val connected = appCatching({ StorageError() }) { folders.connect(path) }
+            val selection = selections.poll() ?: break
+            val connected = appCatching({ StorageError() }) { folders.connect(selection) }
             if (connected is AppResult.Failure) result = connected
         }
         return result

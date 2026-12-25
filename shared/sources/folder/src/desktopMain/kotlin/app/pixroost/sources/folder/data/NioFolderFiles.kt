@@ -9,13 +9,16 @@ import kotlinx.io.RawSource
 import kotlinx.io.asSource
 import java.nio.ByteBuffer
 import java.nio.channels.Channels
-import java.nio.file.Files
 import java.nio.file.NoSuchFileException
 import java.nio.file.Path
 import kotlin.coroutines.CoroutineContext
 import kotlin.time.Instant
 
-internal class NioFolderFiles(private val id: Long, private val root: Path) : FolderFiles {
+internal class NioFolderFiles(
+    private val id: Long,
+    private val root: Path,
+    private val access: NioFolderAccess = NioFolderAccess(),
+) : FolderFiles {
     private val content = NioFolderContent(id, root)
     private val originals = NioFolderOriginals(root, content)
     private val previews = NioFolderPreviews(root, content)
@@ -27,10 +30,11 @@ internal class NioFolderFiles(private val id: Long, private val root: Path) : Fo
         require(root.isAbsolute && root == root.normalize()) { "Folder root must be absolute and normalized" }
     }
 
-    override suspend fun scan(): FolderSnapshot {
+    override suspend fun scan(verifyRoot: (String?) -> Unit): FolderSnapshot {
         val context = currentCoroutineContext()
         context.ensureActive()
         val boundary = NioFolderBoundary(root, context)
+        verifyRoot(boundary.rootIdentity)
         val pending = ArrayDeque<Pair<Path, NioFolderBoundary.Directory>>()
         pending.addLast(root to boundary.directory(root))
         val visited = mutableListOf<Pair<Path, NioFolderBoundary.Directory>>()
@@ -66,7 +70,7 @@ internal class NioFolderFiles(private val id: Long, private val root: Path) : Fo
         buffer: ByteBuffer,
     ): Boolean {
         var limited = false
-        Files.newDirectoryStream(path).use { entries ->
+        access.entries(path).use { entries ->
             checkDirectory(boundary, path, directory)
             for (entry in entries) {
                 val attributes = boundary.attributes(entry)
@@ -88,7 +92,8 @@ internal class NioFolderFiles(private val id: Long, private val root: Path) : Fo
         return limited
     }
 
-    override suspend fun open(ref: RemoteRef): RawSource = Channels.newInputStream(content.openSnapshot(ref)).asSource()
+    override suspend fun open(ref: RemoteRef, expectedRoot: String?): RawSource =
+        Channels.newInputStream(content.openSnapshot(ref, expectedRoot)).asSource()
 
     override suspend fun validateOriginal(ref: RemoteRef, maxBytes: Long, rootIdentity: String): RemoteRef =
         originals.validate(ref, maxBytes, rootIdentity)
@@ -113,7 +118,7 @@ internal class NioFolderFiles(private val id: Long, private val root: Path) : Fo
         buffer: ByteBuffer,
     ): SourceMedia {
         val file = boundary.file(path)
-        val hash = Files.newByteChannel(path, NioFolderConstants.READ_NOFOLLOW).use { channel ->
+        val hash = access.open(path).use { channel ->
             content.hashVerified(channel, file, path, boundary, buffer)
         }
         val modifiedAt = file.modifiedAt.toInstant()

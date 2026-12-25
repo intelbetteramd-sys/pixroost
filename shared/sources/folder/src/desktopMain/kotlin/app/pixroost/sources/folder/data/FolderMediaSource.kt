@@ -33,7 +33,7 @@ class FolderMediaSource internal constructor(
     private val files: FolderFiles,
     private val dispatchers: DispatcherProvider,
     private val watcher: FolderWatcher?,
-    expectedRootIdentity: String? = null,
+    private val expectedRootIdentity: String? = null,
 ) : PreviewSource,
     OriginalSource {
     constructor(id: Long, root: Path, dispatchers: DispatcherProvider, expectedRootIdentity: String? = null) : this(
@@ -43,6 +43,18 @@ class FolderMediaSource internal constructor(
         FolderWatcher(root, dispatchers),
         expectedRootIdentity,
     )
+
+    companion object {
+        /** Capture a selection without listing its children. Call on the I/O dispatcher. */
+        suspend fun selectedRootIdentity(root: Path): String {
+            require(root.isAbsolute && root == root.normalize()) { "Folder root must be absolute and normalized" }
+            val boundary = NioFolderBoundary(root, currentCoroutineContext())
+            val identity = boundary.rootIdentity?.takeIf { it.isNotBlank() }
+                ?: throw UnsupportedOperationException("Persistent folders require a stable directory ID")
+            boundary.verifyRoot()
+            return identity
+        }
+    }
 
     init {
         require(id > 0) { "Source ID must be positive" }
@@ -62,8 +74,22 @@ class FolderMediaSource internal constructor(
     override fun changes(cursor: SyncCursor?): Flow<AppResult<ChangeBatch>> = flow {
         val result = appCatching(FolderErrors::map) {
             currentCoroutineContext().ensureActive()
-            val previous = cursor?.let { mutex.withLock { checkpoints[it] } ?: throw InvalidFolderCursorException() }
-            val snapshot = withContext(dispatchers.io) { files.scan() }
+            val previous = cursor?.let { mutex.withLock { checkpoints[it] } }
+            if (cursor != null && previous == null) {
+                // The synchronizer discards an invalid cursor before retrying FULL. Keep it while the disk is absent.
+                if (expectedRootIdentity != null) {
+                    withContext(dispatchers.io) { rootIdentity.verify(files.rootIdentity()) }
+                }
+                throw InvalidFolderCursorException()
+            }
+            val snapshot = withContext(dispatchers.io) {
+                files.scan { identity ->
+                    if (expectedRootIdentity == null && previous != null && previous.rootIdentity != identity) {
+                        throw InvalidFolderCursorException()
+                    }
+                    rootIdentity.verify(identity)
+                }
+            }
             val batch = batch(previous, snapshot)
             mutex.withLock {
                 currentCoroutineContext().ensureActive()
@@ -79,7 +105,8 @@ class FolderMediaSource internal constructor(
     }
 
     /** A cold live stream of rescan hints, separate from finite changes(); cancellation releases its watcher. */
-    fun invalidations(): Flow<AppResult<Unit>> = checkNotNull(watcher) { "No folder watcher was configured" }.events()
+    fun invalidations(): Flow<AppResult<Unit>> =
+        checkNotNull(watcher) { "No folder watcher was configured" }.events(rootIdentity)
 
     /** Checks the configured root without enumerating media or reading original file contents. */
     suspend fun checkAvailability(): AppResult<Unit> = appCatching(FolderErrors::map) {
@@ -152,7 +179,7 @@ class FolderMediaSource internal constructor(
                 withContext(dispatchers.io) {
                     val identity = files.rootIdentity()
                     mutex.withLock { rootIdentity.verify(identity) }
-                    val stream = files.open(ref).also { owned = it }
+                    val stream = files.open(ref, identity).also { owned = it }
                     check(files.rootIdentity() == identity) { "The folder changed while opening an original" }
                     mutex.withLock { rootIdentity.attach(identity) }
                     stream

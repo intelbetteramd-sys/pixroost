@@ -28,6 +28,11 @@ internal class DesktopLibrarySourcesFixture : AutoCloseable {
         Files.createDirectory(root)
     }
 
+    fun restoreOriginalRoot() {
+        Files.move(root, directory.resolve("replacement-pictures"))
+        Files.move(directory.resolve("original-pictures"), root)
+    }
+
     suspend fun <T> withSession(block: suspend Session.() -> T): T {
         val database = pixroostDatabaseBuilder(privateDirectory.toFile()).applyPixroostDefaults(dispatchers).build()
         try {
