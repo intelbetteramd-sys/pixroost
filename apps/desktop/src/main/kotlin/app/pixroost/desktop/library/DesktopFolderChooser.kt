@@ -10,10 +10,19 @@ import javax.swing.SwingUtilities
 
 /** The modal chooser belongs to the Swing event dispatch thread and the current application window. */
 internal class DesktopFolderChooser(
-    private val onSelected: (Path) -> Unit,
+    private val capture: (Path) -> DesktopFolderSources.Selection,
+    private val onSelected: (DesktopFolderSources.Selection) -> Unit,
     private val onFailure: (StorageError) -> Unit,
 ) {
     private var open = false
+
+    fun approve(path: Path) {
+        val choice = appCatching({ StorageError() }) { capture(path) }
+        when (choice) {
+            is AppResult.Success -> onSelected(choice.value)
+            is AppResult.Failure -> onFailure(StorageError())
+        }
+    }
 
     fun show(parent: Component) = SwingUtilities.invokeLater {
         if (!open && parent.isDisplayable) {
@@ -23,10 +32,11 @@ internal class DesktopFolderChooser(
                     val chooser = JFileChooser().apply {
                         fileSelectionMode = JFileChooser.DIRECTORIES_ONLY
                         isMultiSelectionEnabled = false
+                        addActionListener { event ->
+                            if (event.actionCommand == JFileChooser.APPROVE_SELECTION) approve(selectedFile.toPath())
+                        }
                     }
-                    if (chooser.showOpenDialog(parent) == JFileChooser.APPROVE_OPTION) {
-                        onSelected(chooser.selectedFile.toPath())
-                    }
+                    chooser.showOpenDialog(parent)
                 }
                 if (result is AppResult.Failure) onFailure(StorageError())
             } finally {

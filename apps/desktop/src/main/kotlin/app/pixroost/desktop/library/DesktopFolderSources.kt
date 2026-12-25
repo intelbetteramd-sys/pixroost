@@ -12,11 +12,9 @@ import app.pixroost.database.entity.SourceEntity
 import app.pixroost.database.model.SourceKind
 import app.pixroost.database.model.SourceStatus
 import app.pixroost.sources.folder.data.FolderMediaSource
-import java.nio.file.Files
-import java.nio.file.LinkOption
 import java.nio.file.Path
 
-/** Folder registrations and root receipts. Called only by the desktop session's refresh worker. */
+/** Only capture runs outside the refresh worker. It never reads or mutates registration state. */
 internal class DesktopFolderSources(
     database: PixroostDatabase,
     private val connections: LibraryConnections,
@@ -38,25 +36,49 @@ internal class DesktopFolderSources(
         return result
     }
 
-    suspend fun connect(selected: Path) {
+    class Selection(val root: Path, val identity: String)
+
+    fun capture(selected: Path): Selection {
         val root = selected.toAbsolutePath().normalize()
         requireExternalFolder(root)
-        require(Files.isDirectory(root, LinkOption.NOFOLLOW_LINKS)) { "Folder unavailable" }
+        return Selection(root, FolderMediaSource.approvedDirectoryId(root))
+    }
+
+    suspend fun connect(selected: Path) = connect(capture(selected))
+
+    suspend fun connect(selection: Selection) {
+        val root = selection.root
+        val identity = selection.identity
+        requireExternalFolder(root)
+        check(FolderMediaSource.selectedRootIdentity(root) == identity) {
+            "Selected folder changed before registration"
+        }
         val existing = savedFolders().firstOrNull {
             val decoded = appCatching({ StorageError() }) {
                 configuredPath(LibrarySourceConfigs.decode(it.configJson))
             }
             decoded is AppResult.Success && decoded.value == root
         }
-        val config = existing?.let { LibrarySourceConfigs.decode(it.configJson) }
-            ?: LibrarySourceConfig(path = root.toString())
-        val row = existing ?: SourceEntity(
-            kind = SourceKind.LOCAL_FOLDER,
-            title = root.fileName?.toString() ?: root.toString(),
-            configJson = LibrarySourceConfigs.encode(config),
-            status = SourceStatus.OK,
-        ).let { it.copy(id = dao.insert(it)) }
-        if (row.status == SourceStatus.DISABLED) dao.update(row.copy(status = SourceStatus.OK))
+        val saved = existing?.let { LibrarySourceConfigs.decode(it.configJson) }
+        check(saved?.rootIdentity.isNullOrBlank() || saved.rootIdentity == identity) {
+            "A different folder requires a separate source"
+        }
+        val config = (saved ?: LibrarySourceConfig()).copy(path = root.toString(), rootIdentity = identity)
+        val encoded = LibrarySourceConfigs.encode(config)
+        val row = if (existing == null) {
+            val source = SourceEntity(
+                kind = SourceKind.LOCAL_FOLDER,
+                title = root.fileName?.toString() ?: root.toString(),
+                configJson = encoded,
+                status = SourceStatus.OK,
+            )
+            source.copy(id = dao.insert(source))
+        } else {
+            val status = if (existing.status == SourceStatus.DISABLED) SourceStatus.OK else existing.status
+            val updated = existing.copy(configJson = encoded, status = status)
+            if (updated != existing) dao.update(updated)
+            updated
+        }
         activate(row, config)
     }
 
@@ -65,10 +87,7 @@ internal class DesktopFolderSources(
         val row = checkNotNull(dao.getById(source.id))
         check(row.status != SourceStatus.DISABLED) { "Source disabled during scan" }
         val config = LibrarySourceConfigs.decode(row.configJson)
-        check(config.rootIdentity == null || config.rootIdentity == identity) { "Folder identity changed" }
-        if (config.rootIdentity == null) {
-            dao.update(row.copy(configJson = LibrarySourceConfigs.encode(config.copy(rootIdentity = identity))))
-        }
+        check(config.rootIdentity == identity) { "Folder identity changed" }
     }
 
     suspend fun readyToWatch(): List<FolderMediaSource> =
@@ -80,6 +99,7 @@ internal class DesktopFolderSources(
         if (row.id !in active) {
             val path = configuredPath(config)
             requireExternalFolder(path)
+            check(!config.rootIdentity.isNullOrBlank()) { "Select the folder again to confirm its identity" }
             val source = FolderMediaSource(row.id, path, dispatchers, config.rootIdentity)
             connections.activate(source)
             active[row.id] = source
