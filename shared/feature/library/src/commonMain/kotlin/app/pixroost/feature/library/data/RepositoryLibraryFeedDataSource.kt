@@ -3,6 +3,7 @@ package app.pixroost.feature.library.data
 import app.pixroost.library.data.LibraryRepository
 import app.pixroost.library.domain.model.LibraryCursor
 import app.pixroost.library.domain.model.LibraryPage
+import app.pixroost.library.domain.model.LibraryPhotoNeighbours
 import app.pixroost.library.domain.model.LibraryQuery
 import app.pixroost.library.domain.model.LibrarySourceSummary
 import app.pixroost.library.domain.model.LibraryTimelineEntry
@@ -11,6 +12,9 @@ import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
 
 class RepositoryLibraryFeedDataSource(private val repository: LibraryRepository) : LibraryFeedDataSource {
+    override fun observePhotoNeighbours(cursor: LibraryCursor, query: LibraryQuery): Flow<LibraryPhotoNeighbours> =
+        repository.observePhotoNeighbours(cursor, query)
+
     override suspend fun getPage(
         pageSize: Int,
         cursor: LibraryCursor?,

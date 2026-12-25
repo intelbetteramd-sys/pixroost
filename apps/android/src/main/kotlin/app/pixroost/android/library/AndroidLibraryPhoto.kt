@@ -31,6 +31,7 @@ internal fun AndroidLibraryPhoto(
         runtime.photo,
         LibraryPhotoAccess(connection.previewEpoch, permission.previewEpoch),
         runtime.details::open,
+        feed = runtime.controller,
         accessError = if (blocked) PermissionDeniedError() else null,
         needsOriginalPermission = permission.canShowPreviews && locationRequired,
         onPermission = when {

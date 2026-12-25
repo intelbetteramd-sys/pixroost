@@ -26,6 +26,7 @@ internal fun DesktopLibraryFeed(runtime: DesktopLibraryRuntime, onConnect: () ->
             runtime.photo,
             LibraryPhotoAccess(state.previewEpoch),
             runtime.details::open,
+            feed = runtime.controller,
             detailsOpen = detailsId != null,
             onCloseDetails = runtime.details::close,
         ) { onOpen, selectedId ->
@@ -38,6 +39,7 @@ internal fun DesktopLibraryFeed(runtime: DesktopLibraryRuntime, onConnect: () ->
                 onRefresh = runtime::requestRefresh,
                 onOpen = { if (it.type == MediaType.PHOTO) onOpen(it) else onDetails(it) },
                 selectedAssetId = selectedId ?: detailsId,
+                photoOpen = selectedId != null,
                 thumbnail = { item, modifier ->
                     key(state.previewEpoch) { LibraryThumbnail(item, runtime.imageLoader, modifier) }
                 },

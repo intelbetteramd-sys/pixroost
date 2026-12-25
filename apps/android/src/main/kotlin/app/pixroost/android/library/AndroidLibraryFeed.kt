@@ -50,6 +50,7 @@ internal fun AndroidLibraryFeed(
                 onRefresh = runtime::requestRefresh,
                 onOpen = { if (it.type == MediaType.PHOTO) onOpen(it) else onDetails(it) },
                 selectedAssetId = selectedId ?: detailsId,
+                photoOpen = selectedId != null,
                 thumbnail = { item, modifier ->
                     if (permission.canShowPreviews) {
                         key(permission.previewEpoch, connection.previewEpoch) {

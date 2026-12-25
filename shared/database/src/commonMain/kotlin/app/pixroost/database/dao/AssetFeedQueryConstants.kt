@@ -30,6 +30,25 @@ internal object AssetFeedQueryConstants {
     private const val POSITION = "SELECT asset.id AS assetId, taken_at AS takenAt FROM asset WHERE "
     private const val FIRST_POSITION = " ORDER BY taken_at DESC, asset.id DESC LIMIT 1"
 
+    // IS also matches two null dates. COALESCE stops at the first successful index range.
+    private const val PHOTO_ID = "SELECT asset.id FROM asset WHERE asset.media_type = 'PHOTO' " +
+        "AND asset.id != :assetId AND $MATCHING_ASSET AND "
+    private const val LAST_POSITION = " ORDER BY taken_at ASC, asset.id ASC LIMIT 1"
+    const val PREVIOUS_PHOTO = """
+        SELECT * FROM asset WHERE id = COALESCE(
+            ($PHOTO_ID taken_at IS :takenAt AND asset.id > :assetId $LAST_POSITION),
+            ($PHOTO_ID taken_at > :takenAt $LAST_POSITION),
+            ($PHOTO_ID :takenAt IS NULL AND taken_at IS NOT NULL $LAST_POSITION)
+        )
+    """
+    const val NEXT_PHOTO = """
+        SELECT * FROM asset WHERE id = COALESCE(
+            ($PHOTO_ID taken_at IS :takenAt AND asset.id < :assetId $FIRST_POSITION),
+            ($PHOTO_ID taken_at < :takenAt $FIRST_POSITION),
+            ($PHOTO_ID :takenAt IS NOT NULL AND taken_at IS NULL $FIRST_POSITION)
+        )
+    """
+
     const val FIRST_PAGE = "SELECT asset.* FROM asset WHERE " + MATCHING_ASSET + ORDER_AND_LIMIT
     const val SAME_DATE_AFTER = """
         SELECT asset.* FROM asset

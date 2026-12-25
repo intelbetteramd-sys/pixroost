@@ -22,6 +22,7 @@ import app.pixroost.feature.library.ui.model.LibraryPhotoAccess
 import app.pixroost.library.domain.model.LibraryAssetDetails
 import app.pixroost.library.domain.model.LibraryDateGroup
 import app.pixroost.library.domain.model.LibraryOriginal
+import app.pixroost.library.domain.model.LibraryPhotoNeighbours
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -29,6 +30,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.datetime.TimeZone
 
 internal class LibraryPhotoFlowFixture(private val platform: AppPlatform = AppPlatform.Desktop) : AutoCloseable {
     var feed by mutableStateOf(
@@ -44,6 +46,20 @@ internal class LibraryPhotoFlowFixture(private val platform: AppPlatform = AppPl
     val originalPresent = MutableStateFlow(true)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
     private val sections = AppSections.forPlatform(platform)
+    val data = FakeLibraryFeedDataSource().also { source ->
+        source.neighbours = { cursor, _ ->
+            val id = cursor.assetId
+            flowOf(
+                LibraryPhotoNeighbours(
+                    (id - 1).takeIf { it > 0 }?.let { FeedTestData.item(it) },
+                    (id + 1).takeIf { it <= 200 }?.let { FeedTestData.item(it) },
+                ),
+            )
+        }
+    }
+    var blocked by mutableStateOf(false)
+    var liveFeed by mutableStateOf(false)
+    val feedController = LibraryFeedController(data, scope, TimeZone.UTC)
     val photoController = LibraryPhotoController({ id ->
         combine(fileName, originalPresent) { name, present ->
             FeedTestData.item(id).let {
@@ -74,6 +90,7 @@ internal class LibraryPhotoFlowFixture(private val platform: AppPlatform = AppPl
 
     @Composable
     fun App(modifier: Modifier = Modifier) {
+        val live by feedController.state.collectAsState()
         val photoState by photoController.state.collectAsState()
         val detailsState by detailsController.state.collectAsState()
         CompositionLocalProvider(LocalDensity provides Density(1f, fontScale)) {
@@ -89,6 +106,8 @@ internal class LibraryPhotoFlowFixture(private val platform: AppPlatform = AppPl
                         photoController,
                         LibraryPhotoAccess(),
                         detailsController::open,
+                        feed = feedController,
+                        accessError = if (blocked) app.pixroost.core.result.PermissionDeniedError() else null,
                         detailsOpen = detailsState.selectedItem != null,
                         onCloseDetails = detailsController::close,
                     ) {
@@ -96,9 +115,17 @@ internal class LibraryPhotoFlowFixture(private val platform: AppPlatform = AppPl
                             selected,
                         ->
                         LibraryScreen(
-                            feed, {}, {}, {}, {}, thumbnail = { _, modifier -> Box(modifier) },
+                            if (liveFeed) live else feed, {}, {}, {}, {}, thumbnail = { _, modifier -> Box(modifier) },
                             onOpen = onOpen, selectedAssetId = selected ?: detailsId,
-                            onViewport = { feed = feed.copy(anchor = it) },
+                            photoOpen = selected != null,
+                            onViewport = {
+                                if (liveFeed) {
+                                    feedController.updateViewport(it)
+                                } else {
+                                    feed =
+                                        feed.copy(anchor = it)
+                                }
+                            },
                         )
                     }
                 }

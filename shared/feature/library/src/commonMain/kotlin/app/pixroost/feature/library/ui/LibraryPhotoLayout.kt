@@ -20,12 +20,13 @@ import app.pixroost.core.result.AppError
 import app.pixroost.designsystem.theme.PixroostTokens
 import app.pixroost.feature.library.ui.component.LibraryPhotoContent
 import app.pixroost.feature.library.ui.component.rememberLibraryPhotoFeedSize
+import app.pixroost.feature.library.ui.model.LibraryPhotoNavigation
 import app.pixroost.feature.library.ui.model.LibraryPhotoState
 import app.pixroost.library.domain.model.LibraryItem
 
 /** Keeps the real feed alive underneath the selected photo, preserving its viewport and focus targets. */
 @Composable
-fun LibraryPhotoLayout(
+internal fun LibraryPhotoLayout(
     state: LibraryPhotoState,
     onOpen: (LibraryItem) -> Unit,
     onClose: () -> Unit,
@@ -35,6 +36,7 @@ fun LibraryPhotoLayout(
     accessError: AppError? = null,
     needsOriginalPermission: Boolean = false,
     detailsOpen: Boolean = false,
+    navigation: LibraryPhotoNavigation = LibraryPhotoNavigation(),
     content: @Composable ((LibraryItem) -> Unit, Long?) -> Unit,
 ) {
     BoxWithConstraints(modifier.fillMaxSize()) {
@@ -63,6 +65,7 @@ fun LibraryPhotoLayout(
                     accessError,
                     needsOriginalPermission,
                     detailsOpen,
+                    navigation,
                 )
             }
         }

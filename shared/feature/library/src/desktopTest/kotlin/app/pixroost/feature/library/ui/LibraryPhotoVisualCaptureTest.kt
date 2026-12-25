@@ -1,10 +1,13 @@
 package app.pixroost.feature.library.ui
 
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.v2.runDesktopComposeUiTest
@@ -65,10 +68,8 @@ class LibraryPhotoVisualCaptureTest {
 
     private fun captureVariants(case: LibraryVisualCase, state: LibraryPhotoState, loader: coil3.ImageLoader) {
         capture(case, state, loader, false, "normal")
+        capturePaging(case, state, loader)
         val russianNormal = case.fontScale == 1f && case.locale.language == "ru"
-        if (case.width in listOf(360, 1280) && russianNormal) {
-            capture(case, state, loader, false, "zoom")
-        }
         val englishLarge = case.fontScale == 2f && case.locale.language == "en"
         val largeWhere = case.fontScale == 2f &&
             case.locale.language == (if (case.width == 360) "ru" else "en")
@@ -77,6 +78,20 @@ class LibraryPhotoVisualCaptureTest {
         }
         if (case.width == 412 && (russianNormal || englishLarge)) {
             captureMessages(case, state, loader)
+        }
+    }
+
+    private fun capturePaging(case: LibraryVisualCase, state: LibraryPhotoState, loader: coil3.ImageLoader) {
+        if (case.fontScale == 1f && case.locale.language == "ru" && case.width in listOf(360, 1280)) {
+            for (kind in listOf("zoom", "first", "last", "single")) {
+                capture(case, state, loader, false, kind)
+            }
+            if (case.width == 1280) capture(case, state, loader, false, "focus")
+        }
+        if (case.width == 360 && case.fontScale == 2f) {
+            capture(case, state, loader, false, "navigation-error")
+            if (case.locale.language != "en") return
+            capture(case, state.copy(image = null, error = StorageError()), loader, false, "file-error")
         }
     }
 
@@ -151,8 +166,13 @@ class LibraryPhotoVisualCaptureTest {
         Locale.setDefault(case.locale)
         try {
             runDesktopComposeUiTest(width = case.width, height = case.height) {
-                setContent { LibraryPhotoVisualContent(case, photo, loader, where, permission) }
+                setContent { LibraryPhotoVisualContent(case, photo, loader, where, permission, kind) }
                 waitForIdle()
+                if (permission) onNodeWithTag("photo-next").assertDoesNotExist()
+                if (kind == "focus") {
+                    onNodeWithTag("photo-next").performSemanticsAction(SemanticsActions.RequestFocus)
+                    onNodeWithTag("photo-next").assertIsFocused()
+                }
                 if (kind == "zoom") {
                     repeat(4) { onNodeWithTag("photo-plus").performClick() }
                     onNodeWithTag("library-photo-image").performTouchInput { swipeLeft() }

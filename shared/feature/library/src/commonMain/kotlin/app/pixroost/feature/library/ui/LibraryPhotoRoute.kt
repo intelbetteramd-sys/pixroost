@@ -16,6 +16,7 @@ fun LibraryPhotoRoute(
     controller: LibraryPhotoController,
     access: LibraryPhotoAccess,
     onWhere: (LibraryItem) -> Unit,
+    feed: LibraryFeedController,
     modifier: Modifier = Modifier,
     accessError: AppError? = null,
     needsOriginalPermission: Boolean = false,
@@ -25,6 +26,7 @@ fun LibraryPhotoRoute(
     content: @Composable ((LibraryItem) -> Unit, Long?) -> Unit,
 ) {
     val state by controller.state.collectAsState()
+    val current = state.selectedItem
     val closeDetails by rememberUpdatedState(onCloseDetails)
     LaunchedEffect(controller, access, accessError != null) {
         if (accessError == null) controller.updateAccess(access) else controller.pause()
@@ -47,6 +49,13 @@ fun LibraryPhotoRoute(
         onClose = {
             onCloseDetails()
             controller.close()
+        },
+        navigation = rememberPhotoNavigation(feed, state, access, accessError == null) { item ->
+            if (controller.state.value.selectedItem == current && controller.state.value.access == access) {
+                onCloseDetails()
+                controller.open(item, access)
+                feed.photos.reveal(item)
+            }
         },
         onWhere = onWhere,
         onRetry = onPermission ?: { controller.retry(access) },

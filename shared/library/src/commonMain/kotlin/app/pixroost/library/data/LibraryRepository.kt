@@ -5,8 +5,10 @@ import app.pixroost.core.result.AppResult
 import app.pixroost.database.PixroostDatabase
 import app.pixroost.library.domain.model.LibraryAssetDetails
 import app.pixroost.library.domain.model.LibraryCursor
+import app.pixroost.library.domain.model.LibraryFilter
 import app.pixroost.library.domain.model.LibraryOriginal
 import app.pixroost.library.domain.model.LibraryPage
+import app.pixroost.library.domain.model.LibraryPhotoNeighbours
 import app.pixroost.library.domain.model.LibraryQuery
 import app.pixroost.library.domain.model.LibrarySourceSummary
 import app.pixroost.library.domain.model.LibraryTimelineEntry
@@ -14,6 +16,7 @@ import app.pixroost.sources.api.domain.MediaSource
 import app.pixroost.sources.api.domain.model.RemoteRef
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -42,6 +45,14 @@ class LibraryRepository(private val database: PixroostDatabase, clock: Clock) {
         timeZone: TimeZone,
         query: LibraryQuery = LibraryQuery(),
     ): LibraryPage = feed.getPage(pageSize, cursor, timeZone, query)
+
+    /** Follows the asset's current capture date, falling back to [cursor] if the asset was deleted. */
+    fun observePhotoNeighbours(cursor: LibraryCursor, query: LibraryQuery): Flow<LibraryPhotoNeighbours> =
+        if (query.filter == LibraryFilter.Videos) {
+            flowOf(LibraryPhotoNeighbours(null, null))
+        } else {
+            observeInvalidation().map { feed.getPhotoNeighbours(cursor, query) }.distinctUntilChanged()
+        }
 
     /** Lists occupied capture months newest first, followed by the undated group when present. */
     suspend fun getTimeline(timeZone: TimeZone, query: LibraryQuery = LibraryQuery()): List<LibraryTimelineEntry> =
