@@ -49,7 +49,8 @@ class LibrarySyncSafetyTest {
             assertEquals(InstanceState.PRESENT, fixture.copy(source, "known").state)
             assertNull(fixture.database.sourceDao().getById(source)?.syncCursor)
         }
-        assertEquals(setOf("known", "new"), fixture.keys().toSet())
+        assertEquals(listOf("known"), fixture.keys())
+        assertFalse(fixture.copy(source, "new").isAccessible)
     }
 
     @Test
@@ -117,7 +118,8 @@ class LibrarySyncSafetyTest {
         val connector = fixture.fake(source, expired to listOf(invalid), null to listOf(intermediate))
 
         assertIs<AppResult.Failure>(fixture.library.synchronize(connector))
-        assertEquals(setOf("old", "updated"), fixture.keys().toSet())
+        assertEquals(listOf("old"), fixture.keys())
+        assertFalse(fixture.copy(source, "updated").isAccessible)
         assertNull(fixture.database.sourceDao().getById(source)?.syncCursor)
 
         fixture.reopen()

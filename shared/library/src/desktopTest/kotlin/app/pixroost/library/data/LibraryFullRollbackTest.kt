@@ -51,6 +51,8 @@ class LibraryFullRollbackTest {
         assertEquals(knownBefore, fixture.copy(source, "known"))
         val priorCopy = fixture.copy(source, "prior-page")
         assertEquals(InstanceState.PRESENT, priorCopy.state)
+        assertFalse(priorCopy.isAccessible)
+        assertEquals(listOf("known"), fixture.keys())
         assertNull(fixture.database.instanceDao().findBySourceAndKey(source, "accepted"))
         assertNull(fixture.database.instanceDao().findBySourceAndKey(source, "rejected"))
         assertEquals(2, fixture.database.instanceDao().countBySource(source))
