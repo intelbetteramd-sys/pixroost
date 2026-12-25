@@ -1,5 +1,6 @@
 package app.pixroost.desktop.library
 
+import androidx.room3.useWriterConnection
 import app.pixroost.app.library.LibraryConnections
 import app.pixroost.core.dispatchers.DefaultDispatcherProvider
 import app.pixroost.core.result.AppResult
@@ -171,6 +172,8 @@ internal class DesktopLibraryRuntime private constructor(
             var ready = false
             try {
                 val database = createDatabase(directory, resources.queries).also { resources.database = it }
+                // Finish Room's lazy schema/WAL setup before any cancellable observer can trigger it.
+                runBlocking { database.useWriterConnection { Unit } }
                 val runtime = DesktopLibraryRuntime(directory, resources, database)
                 runtime.start()
                 ready = true

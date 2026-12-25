@@ -52,7 +52,11 @@ internal class AndroidLibraryStorage private constructor(
                         restored = true
                     }
                     if (GalleryPermissions.canRead(application)) {
-                        if (connectRequested.getAndSet(false)) gallery.connect()
+                        if (connectRequested.get()) {
+                            gallery.connect()
+                            // A failed registration must survive until the next explicit refresh.
+                            connectRequested.set(false)
+                        }
                         if (gallery.isConnected) refreshGallery()
                     } else if (gallery.isConnected) {
                         connections.reportError(PermissionDeniedError())

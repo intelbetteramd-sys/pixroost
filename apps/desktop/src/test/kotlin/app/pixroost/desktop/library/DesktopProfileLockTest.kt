@@ -86,7 +86,7 @@ class DesktopProfileLockTest {
 
     @Test
     fun `immediate shutdown drains Room work before releasing each new profile`() {
-        repeat(10) {
+        repeat(30) {
             DesktopLibrarySourcesFixture().use { fixture ->
                 assertNotNull(DesktopLibraryRuntime.open(fixture.privateDirectory)).close()
                 assertNotNull(DesktopProfileLock.tryAcquire(fixture.privateDirectory)).close()

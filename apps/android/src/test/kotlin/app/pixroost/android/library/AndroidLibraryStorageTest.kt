@@ -6,9 +6,11 @@ import androidx.activity.viewModels
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import androidx.room3.useWriterConnection
 import androidx.sqlite.driver.AndroidSQLiteDriver
 import app.pixroost.core.dispatchers.DefaultDispatcherProvider
 import app.pixroost.database.DatabaseConstants
+import app.pixroost.database.PixroostDatabase
 import app.pixroost.database.applyPixroostDefaults
 import app.pixroost.database.pixroostDatabaseBuilder
 import app.pixroost.feature.library.ui.model.LibraryPhotoAccess
@@ -131,6 +133,27 @@ class AndroidLibraryStorageTest {
         assertEquals(2, opens)
     }
 
+    @Test
+    fun `retry in a new activity recovers a failed first gallery registration`() = withProcess {
+        shadowOf(application).grantPermissions(*GalleryPermissions.requested())
+        val first = screen()
+        val state = assertNotNull(first.model.runtime).connections.state
+        execute(
+            "CREATE TRIGGER reject_source BEFORE INSERT ON source " +
+                "BEGIN SELECT RAISE(ABORT, 'registration failed'); END",
+        )
+        first.model.connect()
+        state.first { it.error != null }
+        assertEquals(0, state.value.connectedSources)
+        first.destroy()
+        first.job.join()
+        execute("DROP TRIGGER reject_source")
+        val next = screen()
+        next.model.requestRefresh()
+        state.first { it.connectedSources == 1 }
+        assertEquals(1, opens)
+    }
+
     private fun withProcess(test: suspend Fixture.() -> Unit) = runBlocking {
         val fixture = Fixture()
         try {
@@ -145,6 +168,7 @@ class AndroidLibraryStorageTest {
         private val screens = mutableListOf<Screen>()
         var failNextOpen = false
         var opens = 0
+        private lateinit var database: PixroostDatabase
         private val storage = AndroidLibraryStorage.forProcess(application) {
             opens++
             if (failNextOpen) {
@@ -152,7 +176,11 @@ class AndroidLibraryStorageTest {
                 error("Database unavailable")
             }
             pixroostDatabaseBuilder(application).applyPixroostDefaults(DefaultDispatcherProvider)
-                .setDriver(AndroidSQLiteDriver()).build()
+                .setDriver(AndroidSQLiteDriver()).build().also { database = it }
+        }
+
+        suspend fun execute(sql: String) {
+            database.useWriterConnection { writer -> writer.usePrepared(sql) { it.step() } }
         }
 
         fun screen() = Screen(application, storage).also { screens.add(it) }
