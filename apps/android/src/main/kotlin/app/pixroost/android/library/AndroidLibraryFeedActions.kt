@@ -22,7 +22,7 @@ internal fun AndroidLibraryFeedActions(
         isSynchronizing = connection.isSynchronizing,
         connectAction = if (needsAccess) LibraryConnectAction.Settings else LibraryConnectAction.Gallery,
         onConnect = if (needsAccess) onOpenSettings else onConnect,
-        onRefresh = runtime::requestRefresh,
+        onRefresh = library::requestRefresh,
         selectedColumns = feed.selectedColumns,
         onSelectDensity = runtime.controller::selectDensity,
     )

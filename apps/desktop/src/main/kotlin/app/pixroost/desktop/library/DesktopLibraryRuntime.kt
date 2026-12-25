@@ -1,10 +1,12 @@
 package app.pixroost.desktop.library
 
+import androidx.room3.useWriterConnection
 import app.pixroost.app.library.LibraryConnections
 import app.pixroost.core.dispatchers.DefaultDispatcherProvider
 import app.pixroost.core.result.AppResult
 import app.pixroost.core.result.StorageError
 import app.pixroost.core.result.appCatching
+import app.pixroost.database.PixroostDatabase
 import app.pixroost.database.applyPixroostDefaults
 import app.pixroost.database.pixroostDatabaseBuilder
 import app.pixroost.desktop.DesktopConstants
@@ -17,11 +19,13 @@ import app.pixroost.feature.library.ui.LibraryPhotoController
 import app.pixroost.sources.previews.data.PreviewImageLoader
 import coil3.PlatformContext
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.datetime.TimeZone
 import okio.Path.Companion.toOkioPath
 import java.nio.file.Path
@@ -29,11 +33,14 @@ import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.atomic.AtomicBoolean
 
 /** Owns the feed, directory watchers and storage for the lifetime of the desktop window. */
-internal class DesktopLibraryRuntime(directory: Path) {
+internal class DesktopLibraryRuntime private constructor(
+    directory: Path,
+    private val resources: Resources,
+    database: PixroostDatabase,
+) : AutoCloseable {
     private val dispatchers = DefaultDispatcherProvider
-    private val owner = SupervisorJob()
+    private val owner = resources.owner
     private val workerScope = CoroutineScope(owner + dispatchers.io)
-    private val database = pixroostDatabaseBuilder(directory.toFile()).applyPixroostDefaults(dispatchers).build()
     val connections = LibraryConnections(database, dispatchers)
     private val folders =
         DesktopFolderSources(database, connections, dispatchers, directory.toAbsolutePath().normalize())
@@ -42,7 +49,7 @@ internal class DesktopLibraryRuntime(directory: Path) {
         directory.resolve(DesktopConstants.PREVIEW_CACHE_DIRECTORY).toOkioPath(),
         connections.resolver,
         dispatchers.io,
-    )
+    ).also { resources.loader = it }
     val imageLoader get() = loader.imageLoader
     private val originals = OriginalPhotoLoader(connections.resolver, dispatchers.io)
     val photo = LibraryPhotoController(
@@ -75,7 +82,7 @@ internal class DesktopLibraryRuntime(directory: Path) {
         onFailure = connections::reportError,
     )
 
-    fun start() {
+    private fun start() {
         workerScope.launch {
             var restored = false
             while (requests.receiveCatching().isSuccess) {
@@ -106,14 +113,9 @@ internal class DesktopLibraryRuntime(directory: Path) {
         requests.trySend(Unit)
     }
 
-    suspend fun close() {
+    override fun close() {
         requests.close()
-        owner.cancelAndJoin()
-        try {
-            loader.close()
-        } finally {
-            database.close()
-        }
+        resources.close()
     }
 
     private fun requestScan() {
@@ -134,5 +136,53 @@ internal class DesktopLibraryRuntime(directory: Path) {
             if (connected is AppResult.Failure) result = connected
         }
         return result
+    }
+
+    /** The same shutdown order applies even if construction fails halfway through. */
+    private class Resources(private val profile: DesktopProfileLock) : AutoCloseable {
+        val owner = SupervisorJob()
+        val queries = SupervisorJob()
+        var database: PixroostDatabase? = null
+        var loader: PreviewImageLoader? = null
+
+        override fun close() {
+            profile.use {
+                runBlocking { owner.cancelAndJoin() }
+                try {
+                    loader?.close()
+                } finally {
+                    // Room runs invalidation and initial connection work in its own child scope.
+                    runBlocking { queries.cancelAndJoin() }
+                    database?.close()
+                }
+            }
+        }
+    }
+
+    companion object {
+        /** Null means another instance owns the profile. I/O failures remain storage errors. */
+        fun open(
+            directory: Path,
+            createDatabase: (Path, Job) -> PixroostDatabase = { path, queries ->
+                pixroostDatabaseBuilder(path.toFile())
+                    .applyPixroostDefaults(DefaultDispatcherProvider)
+                    .setQueryCoroutineContext(DefaultDispatcherProvider.io + queries)
+                    .build()
+            },
+        ): DesktopLibraryRuntime? {
+            val resources = Resources(DesktopProfileLock.tryAcquire(directory) ?: return null)
+            var ready = false
+            try {
+                val database = createDatabase(directory, resources.queries).also { resources.database = it }
+                // Finish Room's lazy schema/WAL setup before any cancellable observer can trigger it.
+                runBlocking { database.useWriterConnection { Unit } }
+                val runtime = DesktopLibraryRuntime(directory, resources, database)
+                runtime.start()
+                ready = true
+                return runtime
+            } finally {
+                if (!ready) resources.close()
+            }
+        }
     }
 }

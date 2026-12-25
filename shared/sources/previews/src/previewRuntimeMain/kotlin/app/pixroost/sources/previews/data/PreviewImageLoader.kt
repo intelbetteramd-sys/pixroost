@@ -30,19 +30,24 @@ class PreviewImageLoader(
         .build()
 
     /** Pass this loader and a [PreviewRequest] to Coil. */
-    val imageLoader: ImageLoader = ImageLoader.Builder(context)
-        .diskCache(cache)
-        .networkCachePolicy(CachePolicy.DISABLED)
-        .coroutineContext(ioDispatcher)
-        .components {
-            add(PreviewInterceptor(access, ioDispatcher))
-            add(Keyer<ResolvedPreview> { data, _ -> data.cacheKey })
-            add(PreviewFetcher.Factory(PreviewDiskCache(cache), access, ioDispatcher))
-        }
-        .build()
+    val imageLoader: ImageLoader = runCatching {
+        ImageLoader.Builder(context)
+            .diskCache(cache)
+            .networkCachePolicy(CachePolicy.DISABLED)
+            .coroutineContext(ioDispatcher)
+            .components {
+                add(PreviewInterceptor(access, ioDispatcher))
+                add(Keyer<ResolvedPreview> { data, _ -> data.cacheKey })
+                add(PreviewFetcher.Factory(PreviewDiskCache(cache), access, ioDispatcher))
+            }
+            .build()
+    }.onFailure { cache.shutdown() }.getOrThrow()
 
     override fun close() {
-        imageLoader.shutdown()
-        cache.shutdown()
+        try {
+            imageLoader.shutdown()
+        } finally {
+            cache.shutdown()
+        }
     }
 }
