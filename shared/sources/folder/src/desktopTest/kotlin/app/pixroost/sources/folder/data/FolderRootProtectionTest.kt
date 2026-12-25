@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.single
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import java.nio.file.DirectoryStream
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.WatchService
@@ -80,6 +81,32 @@ class FolderRootProtectionTest {
         files.beforeScan = { files.snapshot = FolderSnapshot("changed", emptyList()) }
         assertEquals(AppResult.Failure(StorageError()), source.changes().single())
         assertEquals("root-1", source.attachedRootIdentity)
+    }
+
+    @Test
+    fun `watcher rejects a replacement while opening the stream before requesting its iterator`() = runBlocking {
+        FolderFixture().use { fixture ->
+            var opened = false
+            var iterated = false
+            val access = object : NioFolderAccess() {
+                override fun entries(path: Path): DirectoryStream<Path> {
+                    Files.move(path, fixture.outside.resolve("saved"))
+                    fixture.write("foreign.jpg", "foreign")
+                    val stream = super.entries(path)
+                    opened = true
+                    return object : DirectoryStream<Path> by stream {
+                        override fun iterator(): MutableIterator<Path> {
+                            iterated = true
+                            return stream.iterator()
+                        }
+                    }
+                }
+            }
+            val watcher = FolderWatcher(fixture.root, DefaultDispatcherProvider, access)
+            assertIs<AppResult.Failure>(withTimeout(10_000) { watcher.events().first() })
+            assertTrue(opened)
+            assertTrue(!iterated)
+        }
     }
 
     private class CountingAccess : NioFolderAccess() {

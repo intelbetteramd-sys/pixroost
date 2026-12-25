@@ -78,6 +78,8 @@ internal class FolderWatcher(
             }
             boundary.directory(dir)
             access.entries(dir).use { entries ->
+                // Opening a stream can race a replacement. Recheck before requesting its iterator.
+                boundary.directory(dir)
                 for (entry in entries) {
                     val attributes = boundary.attributes(entry)
                     if (attributes.isDirectory && !boundary.isExcluded(attributes)) pending.addLast(entry)

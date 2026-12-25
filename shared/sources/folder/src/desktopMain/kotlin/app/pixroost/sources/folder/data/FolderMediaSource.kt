@@ -24,7 +24,10 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.io.RawSource
+import java.nio.file.Files
+import java.nio.file.LinkOption
 import java.nio.file.Path
+import java.nio.file.attribute.BasicFileAttributes
 import java.util.UUID
 
 /** Read-only desktop source. Persist [attachedRootIdentity] with its index and supply it when recreating the source. */
@@ -45,7 +48,14 @@ class FolderMediaSource internal constructor(
     )
 
     companion object {
-        /** Capture a selection without listing its children. Call on the I/O dispatcher. */
+        /** Pin just the approved directory before the picker returns. Validate the entire path on I/O. */
+        fun approvedDirectoryId(root: Path): String {
+            val attributes = Files.readAttributes(root, BasicFileAttributes::class.java, LinkOption.NOFOLLOW_LINKS)
+            require(attributes.isDirectory && !attributes.isSymbolicLink && !attributes.isOther)
+            return checkNotNull(FolderFileIdentity.read(root, attributes)?.takeIf { it.isNotBlank() })
+        }
+
+        /** Verify the selection and its ancestry without listing children. Call on the I/O dispatcher. */
         suspend fun selectedRootIdentity(root: Path): String {
             require(root.isAbsolute && root == root.normalize()) { "Folder root must be absolute and normalized" }
             val boundary = NioFolderBoundary(root, currentCoroutineContext())

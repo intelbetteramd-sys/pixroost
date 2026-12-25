@@ -28,7 +28,10 @@ class DesktopLibrarySourcesTest {
     fun `a queued selection cannot register another folder at the same path`() = runBlocking {
         DesktopLibrarySourcesFixture().use { fixture ->
             fixture.withSession {
-                val selection = folders.capture(fixture.root)
+                val pending = ArrayDeque<DesktopFolderSources.Selection>()
+                val chooser = DesktopFolderChooser(folders::capture, pending::addLast) { error("Approval failed") }
+                chooser.approve(fixture.root)
+                val selection = pending.removeFirst()
                 fixture.replaceRootWithEmptyFolder()
                 fixture.writePhoto("foreign.png")
                 assertFailsWith<IllegalStateException> { folders.connect(selection) }

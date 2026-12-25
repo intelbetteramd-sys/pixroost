@@ -38,10 +38,10 @@ internal class DesktopFolderSources(
 
     class Selection(val root: Path, val identity: String)
 
-    suspend fun capture(selected: Path): Selection {
+    fun capture(selected: Path): Selection {
         val root = selected.toAbsolutePath().normalize()
         requireExternalFolder(root)
-        return Selection(root, FolderMediaSource.selectedRootIdentity(root))
+        return Selection(root, FolderMediaSource.approvedDirectoryId(root))
     }
 
     suspend fun connect(selected: Path) = connect(capture(selected))
@@ -60,7 +60,7 @@ internal class DesktopFolderSources(
             decoded is AppResult.Success && decoded.value == root
         }
         val saved = existing?.let { LibrarySourceConfigs.decode(it.configJson) }
-        check(saved?.rootIdentity.isNullOrBlank() || saved?.rootIdentity == identity) {
+        check(saved?.rootIdentity.isNullOrBlank() || saved.rootIdentity == identity) {
             "A different folder requires a separate source"
         }
         val config = (saved ?: LibrarySourceConfig()).copy(path = root.toString(), rootIdentity = identity)

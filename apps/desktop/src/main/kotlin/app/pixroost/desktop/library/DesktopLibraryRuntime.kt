@@ -66,7 +66,14 @@ internal class DesktopLibraryRuntime(directory: Path) {
     private val restartWatchers = AtomicBoolean()
     private val watchers = DesktopFolderWatchers(workerScope, ::requestScan)
     private val refresh = DesktopLibraryRefresh(connections, folders, watchers)
-    val chooser = DesktopFolderChooser(::connect) { connections.reportError(it) }
+    val chooser = DesktopFolderChooser(
+        capture = folders::capture,
+        onSelected = {
+            selections.add(it)
+            requestRefresh()
+        },
+        onFailure = connections::reportError,
+    )
 
     fun start() {
         workerScope.launch {
@@ -106,20 +113,6 @@ internal class DesktopLibraryRuntime(directory: Path) {
             loader.close()
         } finally {
             database.close()
-        }
-    }
-
-    private fun connect(path: Path) {
-        // Pin the choice on I/O before it can wait behind debounce, restore or an earlier scan.
-        workerScope.launch {
-            when (val choice = appCatching({ StorageError() }) { folders.capture(path) }) {
-                is AppResult.Success -> {
-                    selections.add(choice.value)
-                    requestRefresh()
-                }
-
-                is AppResult.Failure -> connections.reportError(choice.error)
-            }
         }
     }
 
