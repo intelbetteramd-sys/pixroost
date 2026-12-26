@@ -1,33 +1,32 @@
 package app.pixroost.app.library
 
+import app.pixroost.app.library.LibraryConnectionFixture.assertReceipt
+import app.pixroost.app.library.LibraryConnectionFixture.persistReceipt
+import app.pixroost.app.library.LibraryConnectionFixture.register
+import app.pixroost.app.library.LibraryConnectionFixture.withDatabase
+import app.pixroost.app.library.LibraryConnectionFixture.withStorage
 import app.pixroost.core.dispatchers.DefaultDispatcherProvider
 import app.pixroost.core.result.AppResult
-import app.pixroost.database.PixroostDatabase
-import app.pixroost.database.applyPixroostDefaults
-import app.pixroost.database.entity.SourceEntity
+import app.pixroost.core.result.PermissionDeniedError
+import app.pixroost.core.result.StorageError
 import app.pixroost.database.model.SourceStatus
-import app.pixroost.database.pixroostDatabaseBuilder
-import app.pixroost.sources.api.domain.MediaSource
-import app.pixroost.sources.api.domain.model.ChangeBatch
-import app.pixroost.sources.api.domain.model.MediaType
-import app.pixroost.sources.api.domain.model.RemoteRef
-import app.pixroost.sources.api.domain.model.SourceKind
-import app.pixroost.sources.api.domain.model.SourceMedia
 import app.pixroost.sources.api.domain.model.SyncCursor
-import app.pixroost.sources.api.domain.model.SyncMode
 import app.pixroost.sources.previews.domain.PreviewSource
-import app.pixroost.sources.testing.FakeMediaSource
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
-import java.nio.file.Files
-import java.nio.file.Path
+import kotlinx.coroutines.withTimeout
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.test.assertSame
+import kotlin.test.assertTrue
 
 class LibraryConnectionsTest {
     @Test
@@ -73,6 +72,115 @@ class LibraryConnectionsTest {
     }
 
     @Test
+    fun `source failure wins over receipt failure and the next source still completes`() =
+        verifySimultaneousFailures { error("Receipt rejected") }
+
+    @Test
+    fun `a local receipt timeout preserves the source error and does not cancel the next scan`() =
+        verifySimultaneousFailures { withTimeout(0L) { error("Unreachable") } }
+
+    private fun verifySimultaneousFailures(reject: suspend () -> Unit) = runBlocking {
+        withStorage { directory ->
+            withDatabase(directory) { database ->
+                val first = register(database)
+                val second = register(database)
+                val denied = PermissionDeniedError()
+                val unavailable = object : PreviewSource by first {
+                    override fun changes(cursor: SyncCursor?) = flowOf(AppResult.Failure(denied))
+                }
+                val connections = LibraryConnections(database, DefaultDispatcherProvider)
+                connections.activate(unavailable)
+                connections.activate(second)
+                val callbacks = mutableListOf<Long>()
+
+                connections.refresh { source ->
+                    callbacks.add(source.id)
+                    if (source.id == first.id) reject()
+                }
+
+                assertEquals(listOf(first.id, second.id), callbacks)
+                assertSame(denied, connections.state.value.error)
+                assertEquals(SourceStatus.AUTH_REQUIRED, database.sourceDao().getById(first.id)?.status)
+                assertEquals(SourceStatus.OK, database.sourceDao().getById(second.id)?.status)
+                assertEquals("complete", database.sourceDao().getById(second.id)?.syncCursor)
+            }
+        }
+    }
+
+    @Test
+    fun `failed final receipt keeps the published checkpoint and allows retry`() = runBlocking {
+        withStorage { directory ->
+            withDatabase(directory) { database ->
+                val source = register(database)
+                val connections = LibraryConnections(database, DefaultDispatcherProvider)
+                connections.activate(source)
+                val rejected = IllegalStateException("Receipt rejected")
+
+                connections.refresh(beforePage = { persistReceipt(database, it.id) }) { throw rejected }
+
+                assertEquals(StorageError(rejected), connections.state.value.error)
+                val failed = assertNotNull(database.sourceDao().getById(source.id))
+                assertEquals(SourceStatus.ERROR, failed.status)
+                assertEquals("complete", failed.syncCursor)
+                assertNotNull(failed.lastSyncAt)
+                assertReceipt(database, source.id)
+
+                connections.refresh()
+                assertNull(connections.state.value.error)
+                assertEquals(SourceStatus.OK, database.sourceDao().getById(source.id)?.status)
+            }
+        }
+    }
+
+    @Test
+    fun `cancelling the worker during the final receipt closes only the running scan`() = runBlocking {
+        withStorage { directory ->
+            withDatabase(directory) { database ->
+                val first = register(database)
+                val second = register(database)
+                val connections = LibraryConnections(database, DefaultDispatcherProvider)
+                connections.activate(first)
+                connections.activate(second)
+                val worker = launch {
+                    connections.refresh { currentCoroutineContext().cancel() }
+                }
+                worker.join()
+
+                assertTrue(worker.isCancelled)
+                assertFalse(connections.state.value.isSynchronizing)
+                assertNull(connections.state.value.error)
+                assertEquals(SourceStatus.ERROR, database.sourceDao().getById(first.id)?.status)
+                assertEquals(SourceStatus.OK, database.sourceDao().getById(second.id)?.status)
+                assertNull(database.sourceDao().getById(second.id)?.lastSyncAt)
+            }
+        }
+    }
+
+    @Test
+    fun `disabling during a page prevents publication and survives completion and retry`() = runBlocking {
+        withStorage { directory ->
+            withDatabase(directory) { database ->
+                val source = register(database)
+                val connections = LibraryConnections(database, DefaultDispatcherProvider)
+                connections.activate(source)
+                val dao = database.sourceDao()
+                val disabled = assertNotNull(dao.getById(source.id)).copy(status = SourceStatus.DISABLED)
+
+                connections.refresh(beforePage = {
+                    assertEquals(SourceStatus.SYNCING, dao.getById(it.id)?.status)
+                    dao.update(disabled)
+                })
+
+                assertEquals(disabled, dao.getById(source.id))
+                assertEquals(0, database.instanceDao().countBySource(source.id))
+                connections.refresh()
+                assertEquals(0, connections.state.value.connectedSources)
+                assertEquals(disabled, dao.getById(source.id))
+            }
+        }
+    }
+
+    @Test
     fun `restart after a published page retains its boundary even without after-scan callback`() = runBlocking {
         withStorage { directory ->
             var sourceId = 0L
@@ -85,6 +193,7 @@ class LibraryConnectionsTest {
                     connections.refresh(beforePage = { persistReceipt(database, it.id) })
                 }
                 assertEquals(1, database.instanceDao().countBySource(source.id))
+                assertEquals(SourceStatus.ERROR, database.sourceDao().getById(source.id)?.status)
                 assertNull(database.sourceDao().getById(source.id)?.lastSyncAt)
             }
             withDatabase(directory) { database ->
@@ -92,64 +201,6 @@ class LibraryConnectionsTest {
                 assertEquals(1, database.instanceDao().countBySource(sourceId))
                 assertNull(database.sourceDao().getById(sourceId)?.syncCursor)
             }
-        }
-    }
-
-    private suspend fun register(database: PixroostDatabase, interruptAfterPage: Boolean = false): PreviewSource {
-        val id = database.sourceDao().insert(
-            SourceEntity(
-                kind = app.pixroost.database.model.SourceKind.LOCAL_FOLDER,
-                title = "Fixture",
-                status = SourceStatus.OK,
-            ),
-        )
-        val delegate = FakeMediaSource(id, SourceKind.LOCAL_FOLDER)
-        return object : PreviewSource, MediaSource by delegate {
-            override fun changes(cursor: SyncCursor?): Flow<AppResult<ChangeBatch>> = flow {
-                val page = ChangeBatch(
-                    sourceId = id,
-                    mode = SyncMode.FULL,
-                    upserts = listOf(SourceMedia(RemoteRef(id, "photo.png", "r1"), MediaType.PHOTO)),
-                    removed = emptyList(),
-                    nextCursor = SyncCursor(id, "complete"),
-                    isComplete = !interruptAfterPage,
-                )
-                emit(AppResult.Success(page))
-                if (interruptAfterPage) throw CancellationException("Fixture process interruption")
-            }
-
-            override suspend fun validatePreview(ref: RemoteRef): AppResult<RemoteRef> = AppResult.Success(ref)
-        }
-    }
-
-    private suspend fun persistReceipt(database: PixroostDatabase, id: Long) {
-        val row = assertNotNull(database.sourceDao().getById(id))
-        val receipt = LibrarySourceConfig(rootIdentity = "fixture-root", knownVolumes = setOf("fixture-volume"))
-        database.sourceDao().update(row.copy(configJson = LibrarySourceConfigs.encode(receipt)))
-    }
-
-    private suspend fun assertReceipt(database: PixroostDatabase, id: Long) {
-        val config = LibrarySourceConfigs.decode(assertNotNull(database.sourceDao().getById(id)).configJson)
-        assertEquals("fixture-root", config.rootIdentity)
-        assertEquals(setOf("fixture-volume"), config.knownVolumes)
-    }
-
-    private suspend fun withDatabase(directory: Path, block: suspend (PixroostDatabase) -> Unit) {
-        val database = pixroostDatabaseBuilder(directory.toFile())
-            .applyPixroostDefaults(DefaultDispatcherProvider).build()
-        try {
-            block(database)
-        } finally {
-            database.close()
-        }
-    }
-
-    private suspend fun withStorage(block: suspend (Path) -> Unit) {
-        val directory = Files.createTempDirectory("pixroost-receipt-tests-")
-        try {
-            block(directory)
-        } finally {
-            check(directory.toFile().deleteRecursively())
         }
     }
 }

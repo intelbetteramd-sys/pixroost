@@ -1,5 +1,6 @@
 package app.pixroost.database
 
+import app.pixroost.database.model.SourceStatus
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
@@ -24,6 +25,42 @@ class SourceDaoTest {
         assertEquals("Dropbox", stored?.title)
         assertEquals("{}", stored?.configJson)
         assertEquals(false, stored?.isTrusted)
+    }
+
+    @Test
+    fun syncTransitionsOnlyChangeStatusAndRespectDisable() = runTest {
+        val id = dao.insert(source().copy(status = SourceStatus.ERROR))
+        val initial = checkNotNull(dao.getById(id))
+        assertEquals(1, dao.beginSync(id))
+        val syncing = initial.copy(status = SourceStatus.SYNCING)
+        assertEquals(syncing, dao.getById(id))
+
+        val updated = syncing.copy(configJson = """{"receipt":true}""", syncCursor = "latest", lastSyncAt = 1L)
+        dao.update(updated)
+        dao.finishSyncStatus(id, SourceStatus.OK)
+        assertEquals(updated.copy(status = SourceStatus.OK), dao.getById(id))
+
+        assertEquals(1, dao.beginSync(id))
+        val disabled = updated.copy(status = SourceStatus.DISABLED)
+        dao.update(disabled)
+        dao.finishSyncStatus(id, SourceStatus.ERROR)
+        assertEquals(0, dao.beginSync(id))
+        assertEquals(disabled, dao.getById(id))
+    }
+
+    @Test
+    fun recoveryOnlyChangesInterruptedSources() = runTest {
+        for (status in SourceStatus.entries) {
+            dao.insert(source().copy(status = status, syncCursor = "saved", lastSyncAt = 1L))
+        }
+        val expected = dao.getAll().map {
+            if (it.status == SourceStatus.SYNCING) it.copy(status = SourceStatus.ERROR) else it
+        }
+
+        dao.recoverInterruptedSyncs()
+        dao.recoverInterruptedSyncs()
+
+        assertEquals(expected, dao.getAll())
     }
 
     @Test
