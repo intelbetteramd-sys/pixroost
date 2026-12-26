@@ -63,7 +63,10 @@ class LibraryConnections(
             var failure: AppError? = null
             try {
                 for (source in connected.value.values.toList()) {
-                    when (val result = synchronize(source, beforePage, afterScan)) {
+                    val result = synchronize(source, beforePage, afterScan)
+                    // A local operation may time out, but cancellation of this worker must stop the loop.
+                    currentCoroutineContext().ensureActive()
+                    when (result) {
                         is AppResult.Success -> Unit
                         is AppResult.Failure -> if (failure == null) failure = result.error
                     }

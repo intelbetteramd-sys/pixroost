@@ -13,12 +13,14 @@ import app.pixroost.database.model.SourceStatus
 import app.pixroost.sources.api.domain.model.SyncCursor
 import app.pixroost.sources.previews.domain.PreviewSource
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -149,6 +151,35 @@ class LibraryConnectionsTest {
                 assertTrue(worker.isCancelled)
                 assertFalse(connections.state.value.isSynchronizing)
                 assertNull(connections.state.value.error)
+                assertEquals(SourceStatus.ERROR, database.sourceDao().getById(first.id)?.status)
+                assertEquals(SourceStatus.OK, database.sourceDao().getById(second.id)?.status)
+                assertNull(database.sourceDao().getById(second.id)?.lastSyncAt)
+            }
+        }
+    }
+
+    @Test
+    fun `caller timeout during a receipt is cancellation and stops the scan loop`() = runBlocking {
+        withStorage { directory ->
+            withDatabase(directory) { database ->
+                val first = register(database)
+                val second = register(database)
+                val connections = LibraryConnections(database, DefaultDispatcherProvider)
+                connections.activate(first)
+                connections.activate(second)
+                val receipts = mutableListOf<Long>()
+
+                val finished = withTimeoutOrNull(2_000) {
+                    connections.refresh {
+                        receipts.add(it.id)
+                        awaitCancellation()
+                    }
+                }
+
+                assertNull(finished)
+                assertEquals(listOf(first.id), receipts)
+                assertNull(connections.state.value.error)
+                assertFalse(connections.state.value.isSynchronizing)
                 assertEquals(SourceStatus.ERROR, database.sourceDao().getById(first.id)?.status)
                 assertEquals(SourceStatus.OK, database.sourceDao().getById(second.id)?.status)
                 assertNull(database.sourceDao().getById(second.id)?.lastSyncAt)
