@@ -6,6 +6,7 @@ import androidx.room3.Insert
 import androidx.room3.Query
 import androidx.room3.Update
 import app.pixroost.database.entity.SourceEntity
+import app.pixroost.database.model.SourceStatus
 import kotlinx.coroutines.flow.Flow
 
 /**
@@ -31,6 +32,16 @@ interface SourceDao {
 
     @Query("SELECT * FROM source ORDER BY id")
     fun observeAll(): Flow<List<SourceEntity>>
+
+    @Query("UPDATE source SET status = 'SYNCING' WHERE id = :id AND status != 'DISABLED'")
+    suspend fun beginSync(id: Long): Int
+
+    @Query("UPDATE source SET status = :status WHERE id = :id AND status = 'SYNCING'")
+    suspend fun finishSyncStatus(id: Long, status: SourceStatus)
+
+    /** Only the storage owner may recover interrupted scans, before restoring any connections. */
+    @Query("UPDATE source SET status = 'ERROR' WHERE status = 'SYNCING'")
+    suspend fun recoverInterruptedSyncs()
 
     @Query("UPDATE source SET sync_cursor = NULL WHERE id = :id AND sync_cursor IS NOT NULL")
     suspend fun clearSyncCursor(id: Long)

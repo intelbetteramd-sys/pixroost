@@ -25,6 +25,7 @@ internal class DesktopFolderSources(
     private val active = mutableMapOf<Long, FolderMediaSource>()
 
     suspend fun restore(): AppResult<Unit> {
+        dao.recoverInterruptedSyncs()
         val folders = savedFolders().filter { it.status != SourceStatus.DISABLED }
         var result: AppResult<Unit> = AppResult.Success(Unit)
         for (row in folders) {

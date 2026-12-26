@@ -3,6 +3,7 @@ package app.pixroost.desktop.library
 import app.pixroost.app.library.LibrarySourceConfig
 import app.pixroost.app.library.LibrarySourceConfigs
 import app.pixroost.core.result.AppResult
+import app.pixroost.core.result.NotFoundError
 import app.pixroost.core.result.StorageError
 import app.pixroost.core.result.appCatching
 import app.pixroost.database.entity.SourceEntity
@@ -94,6 +95,7 @@ class DesktopLibrarySourcesTest {
             }
             fixture.withSession {
                 assertIs<AppResult.Failure>(folders.restore())
+                assertEquals(SourceStatus.ERROR, database.sourceDao().getById(id)?.status)
                 refresh()
                 assertNull(connections.resolver.resolve(id))
                 assertTrue(folders.readyToWatch().isEmpty())
@@ -108,6 +110,33 @@ class DesktopLibrarySourcesTest {
                 refresh()
                 assertNull(connections.state.value.error)
                 assertEquals(1, database.instanceDao().countBySource(id))
+            }
+        }
+    }
+
+    @Test
+    fun `an interrupted sync recovers before scanning a missing folder and succeeds when it returns`() = runBlocking {
+        DesktopLibrarySourcesFixture().use { fixture ->
+            val registered = fixture.registerAndScan()
+            fixture.withSession {
+                database.sourceDao().update(registered.copy(status = SourceStatus.SYNCING))
+            }
+            val offline = Files.move(fixture.root, fixture.root.resolveSibling("offline"))
+
+            fixture.withSession {
+                assertIs<AppResult.Success<Unit>>(folders.restore())
+                val failed = registered.copy(status = SourceStatus.ERROR)
+                assertEquals(failed, database.sourceDao().getById(registered.id))
+
+                refresh()
+                assertIs<NotFoundError>(connections.state.value.error)
+                assertEquals(failed, database.sourceDao().getById(registered.id))
+
+                Files.move(offline, fixture.root)
+                refresh()
+                assertNull(connections.state.value.error)
+                assertEquals(SourceStatus.OK, database.sourceDao().getById(registered.id)?.status)
+                assertEquals(1, database.instanceDao().countBySource(registered.id))
             }
         }
     }

@@ -14,6 +14,9 @@ import app.pixroost.sources.api.domain.MediaSource
 import app.pixroost.sources.api.domain.model.SyncCursor
 import app.pixroost.sources.previews.domain.PreviewSource
 import app.pixroost.sources.previews.domain.PreviewSourceResolver
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.onEach
@@ -60,7 +63,10 @@ class LibraryConnections(
             var failure: AppError? = null
             try {
                 for (source in connected.value.values.toList()) {
-                    when (val result = synchronize(source, beforePage, afterScan)) {
+                    val result = synchronize(source, beforePage, afterScan)
+                    // A local operation may time out, but cancellation of this worker must stop the loop.
+                    currentCoroutineContext().ensureActive()
+                    when (result) {
                         is AppResult.Success -> Unit
                         is AppResult.Failure -> if (failure == null) failure = result.error
                     }
@@ -77,29 +83,46 @@ class LibraryConnections(
         source: PreviewSource,
         beforePage: suspend (PreviewSource) -> Unit,
         afterScan: suspend (PreviewSource) -> Unit,
-    ): AppResult<Unit> = appCatching({ StorageError() }) {
+    ): AppResult<Unit> = appCatching(::StorageError) {
         val dao = database.sourceDao()
-        val row = checkNotNull(dao.getById(source.id))
-        if (row.status == SourceStatus.DISABLED) {
-            connected.update { it - source.id }
-        } else {
-            dao.update(row.copy(status = SourceStatus.SYNCING))
-            // Persist identity/volume receipts before a page can publish indexed copies. A crash between
-            // receipt and index writes is safe; the inverse could misinterpret a replacement as a deletion.
-            val indexedSource = object : MediaSource by source {
-                override fun changes(cursor: SyncCursor?) = source.changes(cursor).onEach { page ->
-                    if (page is AppResult.Success) beforePage(source)
-                }
+        var status = SourceStatus.ERROR
+        val completion: AppResult<Unit>
+        // Include beginSync: cancellation can arrive after Room commits but before it returns.
+        val result = try {
+            if (dao.beginSync(source.id) == 0) {
+                connected.update { it - source.id }
+                return AppResult.Success(Unit)
             }
-            val result = repository.synchronize(indexedSource)
-            afterScan(source)
-            val current = checkNotNull(dao.getById(source.id))
-            if (current.status != SourceStatus.DISABLED) dao.update(current.copy(status = statusFor(result)))
-            when (result) {
-                is AppResult.Success -> Unit
-                is AppResult.Failure -> return result
+            val scanned = scan(source, beforePage, afterScan)
+            currentCoroutineContext().ensureActive()
+            status = statusFor(scanned)
+            scanned
+        } finally {
+            completion = withContext(NonCancellable) {
+                appCatching(::StorageError) { dao.finishSyncStatus(source.id, status) }
             }
         }
+        currentCoroutineContext().ensureActive()
+        val outcome = if (result is AppResult.Failure) result else completion
+        if (outcome is AppResult.Failure) return outcome
+    }
+
+    private suspend fun scan(
+        source: PreviewSource,
+        beforePage: suspend (PreviewSource) -> Unit,
+        afterScan: suspend (PreviewSource) -> Unit,
+    ): AppResult<Unit> {
+        // Persist identity/volume receipts before a page can publish indexed copies. A crash between
+        // receipt and index writes is safe; the inverse could misinterpret a replacement as a deletion.
+        val indexedSource = object : MediaSource by source {
+            override fun changes(cursor: SyncCursor?) = source.changes(cursor).onEach { page ->
+                if (page is AppResult.Success) beforePage(source)
+            }
+        }
+        val result = repository.synchronize(indexedSource)
+        currentCoroutineContext().ensureActive()
+        val receipt = appCatching(::StorageError) { afterScan(source) }
+        return if (result is AppResult.Failure) result else receipt
     }
 
     private fun statusFor(result: AppResult<Unit>): SourceStatus = when (result) {

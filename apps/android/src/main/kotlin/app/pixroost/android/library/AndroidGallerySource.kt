@@ -26,6 +26,7 @@ internal class AndroidGallerySource(
     val isConnected: Boolean get() = active != null
 
     suspend fun restore() {
+        dao.recoverInterruptedSyncs()
         saved().firstOrNull { it.status != SourceStatus.DISABLED }?.let { activate(it) }
     }
 
