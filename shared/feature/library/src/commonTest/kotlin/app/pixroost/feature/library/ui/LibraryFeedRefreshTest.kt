@@ -56,12 +56,21 @@ class LibraryFeedRefreshTest {
     }
 
     @Test
-    fun `movement during a displaced window read retains the most recent card`() = runTest {
+    fun `movement during a displaced window read retains the most recent card`() =
+        verifyMovementDuringRead(returnToTop = false)
+
+    @Test
+    fun `return to top during the follow up read restores the original window`() =
+        verifyMovementDuringRead(returnToTop = true)
+
+    private fun verifyMovementDuringRead(returnToTop: Boolean) = runTest {
         var newest = 300L
         val delayed = CompletableDeferred<Unit>()
+        val followUp = CompletableDeferred<Unit>()
         val data = FakeLibraryFeedDataSource().apply {
             readPage = { after, _ ->
                 if (after?.assetId == 265L) delayed.await()
+                if (after?.assetId == 289L) followUp.await()
                 val first = after?.assetId?.minus(1) ?: newest
                 FeedTestData.page(null, *LongArray(100) { first - it })
             }
@@ -78,9 +87,14 @@ class LibraryFeedRefreshTest {
         controller.updateViewport(moved, version)
         delayed.complete(Unit)
         runCurrent()
-        assertEquals(moved, controller.state.value.anchor)
-        assertEquals(288L, controller.state.value.groups.single().items.first().assetId)
         assertEquals(listOf(null, null, 265L, 289L), data.pageCalls.map { it.cursor?.assetId })
+        if (returnToTop) controller.updateViewport(null, version)
+        followUp.complete(Unit)
+        runCurrent()
+        val state = controller.state.value
+        assertEquals(if (returnToTop) null else moved, state.anchor)
+        assertEquals(if (returnToTop) 400L else 288L, state.groups.single().items.first().assetId)
+        assertEquals(if (returnToTop) 5 else 4, data.pageCalls.size)
     }
 
     @Test

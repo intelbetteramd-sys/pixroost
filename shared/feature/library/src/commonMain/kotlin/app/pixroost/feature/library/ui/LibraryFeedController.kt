@@ -156,7 +156,8 @@ class LibraryFeedController(
             windowVersion = if (reset) base.windowVersion + 1 else base.windowVersion,
         )
         work = scope.launch {
-            val result = appCatching { load.read(data, timeZone, base, window) { state.value.anchor } }
+            // The request and its anchor are one snapshot. Compare with the live viewport only at publication.
+            val result = appCatching { load.read(data, timeZone, base, window) }
             mutex.withLock {
                 if (generation == token) finish(load, result)
             }

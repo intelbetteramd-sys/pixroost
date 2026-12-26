@@ -1,7 +1,6 @@
 package app.pixroost.feature.library.ui
 
 import app.pixroost.feature.library.data.LibraryFeedDataSource
-import app.pixroost.feature.library.ui.model.LibraryFeedAnchor
 import app.pixroost.feature.library.ui.model.LibraryFeedState
 import app.pixroost.library.domain.model.LibraryCursor
 import app.pixroost.library.domain.model.LibraryFilter
@@ -22,13 +21,12 @@ internal sealed interface LibraryFeedLoad {
         timeZone: TimeZone,
         state: LibraryFeedState,
         previous: LibraryFeedWindow,
-        viewport: () -> LibraryFeedAnchor?,
     ): LibraryFeedRead = when (this) {
-        is Refresh -> refresh(data, timeZone, state, viewport)
+        is Refresh -> refresh(data, timeZone, state)
 
         is Seek -> {
             Refresh(state.filter, LibraryFeedWindow(LibraryFeedWindow.Start.Month(monthStart)), resetPosition = true)
-                .refresh(data, timeZone, state, viewport)
+                .refresh(data, timeZone, state)
         }
 
         is Append -> {
@@ -45,7 +43,6 @@ internal sealed interface LibraryFeedLoad {
         data: LibraryFeedDataSource,
         timeZone: TimeZone,
         state: LibraryFeedState,
-        viewport: () -> LibraryFeedAnchor?,
     ): LibraryFeedRead = coroutineScope {
         val query = LibraryQuery(filter)
         val pageRead = async { window.read(data, timeZone, query) }
@@ -60,11 +57,10 @@ internal sealed interface LibraryFeedLoad {
         }
         val timeline = timelineRead.await()
         val initialPage = pageRead.await()
-        val current = state.copy(anchor = viewport())
-        val initial = LibraryFeedRead(current.copy(groups = initialPage.groups), initialPage.nextCursor, window)
-        val retained = if (resetPosition) initial else initial.retainAnchor(current, data, timeZone, query)
+        val initial = LibraryFeedRead(state.copy(groups = initialPage.groups), initialPage.nextCursor, window)
+        val retained = if (resetPosition) initial else initial.retainAnchor(state, data, timeZone, query)
         val resolved = retained.fallbackIfEmpty(timeline, data, timeZone, query)
-        val anchorLost = current.anchor != null && retained.state.anchor == null
+        val anchorLost = state.anchor != null && retained.state.anchor == null
         val reset = resetPosition || resolved.window != retained.window || anchorLost
         val firstId = resolved.state.groups.firstOrNull()?.items?.firstOrNull()?.assetId
         val anchored = resolved.window.start is LibraryFeedWindow.Start.AtAsset
@@ -77,6 +73,6 @@ internal sealed interface LibraryFeedLoad {
             canReturnToLatest = anchored && firstId != timeline.firstOrNull()?.anchorCursor?.assetId,
             anchor = if (reset) null else resolved.state.anchor,
         )
-        resolved.copy(state = loaded, readFor = current.anchor?.cursor)
+        resolved.copy(state = loaded, readFor = state.anchor?.cursor)
     }
 }
