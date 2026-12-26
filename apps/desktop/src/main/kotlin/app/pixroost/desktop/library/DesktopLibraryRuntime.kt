@@ -6,6 +6,7 @@ import app.pixroost.core.dispatchers.DefaultDispatcherProvider
 import app.pixroost.core.result.AppResult
 import app.pixroost.core.result.StorageError
 import app.pixroost.core.result.appCatching
+import app.pixroost.database.DesktopProfileDriver
 import app.pixroost.database.PixroostDatabase
 import app.pixroost.database.applyPixroostDefaults
 import app.pixroost.database.pixroostDatabaseBuilder
@@ -19,7 +20,6 @@ import app.pixroost.feature.library.ui.LibraryPhotoController
 import app.pixroost.sources.previews.data.PreviewImageLoader
 import coil3.PlatformContext
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.Channel
@@ -142,6 +142,7 @@ internal class DesktopLibraryRuntime private constructor(
     private class Resources(private val profile: DesktopProfileLock) : AutoCloseable {
         val owner = SupervisorJob()
         val queries = SupervisorJob()
+        var driver: DesktopProfileDriver? = null
         var database: PixroostDatabase? = null
         var loader: PreviewImageLoader? = null
 
@@ -153,7 +154,7 @@ internal class DesktopLibraryRuntime private constructor(
                 } finally {
                     // Room runs invalidation and initial connection work in its own child scope.
                     runBlocking { queries.cancelAndJoin() }
-                    database?.close()
+                    driver.use { database?.close() }
                 }
             }
         }
@@ -163,17 +164,17 @@ internal class DesktopLibraryRuntime private constructor(
         /** Null means another instance owns the profile. I/O failures remain storage errors. */
         fun open(
             directory: Path,
-            createDatabase: (Path, Job) -> PixroostDatabase = { path, queries ->
-                pixroostDatabaseBuilder(path.toFile())
-                    .applyPixroostDefaults(DefaultDispatcherProvider)
-                    .setQueryCoroutineContext(DefaultDispatcherProvider.io + queries)
-                    .build()
-            },
+            createDriver: (Path) -> DesktopProfileDriver = { DesktopProfileDriver() },
         ): DesktopLibraryRuntime? {
             val resources = Resources(DesktopProfileLock.tryAcquire(directory) ?: return null)
             var ready = false
             try {
-                val database = createDatabase(directory, resources.queries).also { resources.database = it }
+                val driver = createDriver(directory).also { resources.driver = it }
+                val database = pixroostDatabaseBuilder(directory.toFile())
+                    .applyPixroostDefaults(DefaultDispatcherProvider)
+                    .setDriver(driver)
+                    .setQueryCoroutineContext(DefaultDispatcherProvider.io + resources.queries)
+                    .build().also { resources.database = it }
                 // Finish Room's lazy schema/WAL setup before any cancellable observer can trigger it.
                 runBlocking { database.useWriterConnection { Unit } }
                 val runtime = DesktopLibraryRuntime(directory, resources, database)

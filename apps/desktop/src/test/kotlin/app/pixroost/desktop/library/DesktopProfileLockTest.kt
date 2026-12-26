@@ -1,5 +1,6 @@
 package app.pixroost.desktop.library
 
+import app.pixroost.database.DesktopProfileDriver
 import app.pixroost.desktop.DesktopConstants
 import java.io.File
 import java.io.IOException
@@ -24,7 +25,7 @@ class DesktopProfileLockTest {
         DesktopLibrarySourcesFixture().use { fixture ->
             val directory = fixture.privateDirectory
             assertNotNull(DesktopLibraryRuntime.open(directory)).use {
-                assertNull(DesktopLibraryRuntime.open(directory.resolve(".")) { _, _ -> fail("Database opened twice") })
+                assertNull(DesktopLibraryRuntime.open(directory.resolve(".")) { fail("Database opened twice") })
                 assertNotNull(DesktopProfileLock.tryAcquire(fixture.root)).close()
                 probe(directory, "busy")
             }
@@ -33,13 +34,13 @@ class DesktopProfileLockTest {
     }
 
     @Test
-    fun `lock is held before database creation and released on failure`() {
+    fun `lock is held before driver creation and released on failure`() {
         DesktopLibrarySourcesFixture().use { fixture ->
             val directory = fixture.privateDirectory
             assertFailsWith<IllegalStateException> {
-                DesktopLibraryRuntime.open(directory) { path, _ ->
+                DesktopLibraryRuntime.open(directory) { path ->
                     assertNull(DesktopProfileLock.tryAcquire(path))
-                    error("Database creation failed")
+                    error("Driver creation failed")
                 }
             }
             assertNotNull(DesktopLibraryRuntime.open(directory)).close()
@@ -51,7 +52,7 @@ class DesktopProfileLockTest {
         DesktopLibrarySourcesFixture().use { fixture ->
             val directory = fixture.privateDirectory
             val path = Files.createDirectory(directory.resolve(DesktopConstants.PROFILE_LOCK_FILE))
-            assertFailsWith<IOException> { DesktopLibraryRuntime.open(directory) { _, _ -> fail("Database opened") } }
+            assertFailsWith<IOException> { DesktopLibraryRuntime.open(directory) { fail("Database opened") } }
             Files.delete(path)
             assertNotNull(DesktopProfileLock.tryAcquire(directory)).close()
         }
@@ -64,7 +65,7 @@ class DesktopProfileLockTest {
             repeat(2) {
                 probe(directory, "acquired") {
                     assertNull(
-                        DesktopLibraryRuntime.open(directory) { _, _ ->
+                        DesktopLibraryRuntime.open(directory) {
                             fail("Database opened in another process")
                         },
                     )
@@ -85,10 +86,41 @@ class DesktopProfileLockTest {
     }
 
     @Test
+    fun `connections outside the pool close before unlock even if database initialization fails`() {
+        DesktopLibrarySourcesFixture().use { fixture ->
+            val directory = fixture.privateDirectory
+            val tracker = TrackingProfileDriver { assertNull(DesktopProfileLock.tryAcquire(directory)) }
+            val driver = DesktopProfileDriver(tracker)
+            assertFailsWith<IllegalStateException> {
+                DesktopLibraryRuntime.open(directory) {
+                    // Simulate cancellation between opening a handle and transferring it to Room.
+                    driver.open(":memory:")
+                    driver.open(":memory:").close()
+                    assertEquals(1, tracker.openCount)
+                    tracker.rejectOpen = true
+                    driver
+                }
+            }
+            assertEquals(0, tracker.openCount)
+            tracker.rejectOpen = false
+            assertFailsWith<IllegalStateException> { driver.open(":memory:") }
+            assertNotNull(DesktopProfileLock.tryAcquire(directory)).close()
+        }
+    }
+
+    @Test
     fun `immediate shutdown drains Room work before releasing each new profile`() {
         repeat(30) {
             DesktopLibrarySourcesFixture().use { fixture ->
-                assertNotNull(DesktopLibraryRuntime.open(fixture.privateDirectory)).close()
+                val tracker = TrackingProfileDriver()
+                val runtime = assertNotNull(
+                    DesktopLibraryRuntime.open(fixture.privateDirectory) {
+                        DesktopProfileDriver(tracker)
+                    },
+                )
+                assertTrue(tracker.openCount > 0)
+                runtime.close()
+                assertEquals(0, tracker.openCount)
                 assertNotNull(DesktopProfileLock.tryAcquire(fixture.privateDirectory)).close()
             }
         }
