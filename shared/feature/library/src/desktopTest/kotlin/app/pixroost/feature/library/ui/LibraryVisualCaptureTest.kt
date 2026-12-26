@@ -8,7 +8,9 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.v2.runDesktopComposeUiTest
+import app.pixroost.core.result.StorageError
 import app.pixroost.library.domain.model.LibraryFilter
 import app.pixroost.sources.previews.data.PreviewImageLoader
 import app.pixroost.sources.previews.domain.PreviewSourceResolver
@@ -25,6 +27,23 @@ class LibraryVisualCaptureTest {
     @Test
     fun fullApplicationMatrix() {
         (LibraryVisualCases.normal + LibraryVisualCases.states + LibraryVisualCases.videos).forEach(::capture)
+    }
+
+    @Test
+    fun recovery() {
+        LibraryVisualCases.normal.filter { it.width == 360 || it.width == 1280 }.forEach { case ->
+            val failed = case.state.copy(error = StorageError())
+            capture(
+                case.copy(
+                    name = "recovery-empty-${case.name}",
+                    state = failed.copy(groups = emptyList(), timeline = emptyList(), totalCount = 0),
+                    connectionError = StorageError(),
+                ),
+            )
+            capture(
+                case.copy(name = "recovery-loaded-${case.name}", state = failed, connectionError = StorageError()),
+            )
+        }
     }
 
     @Test
@@ -60,6 +79,10 @@ class LibraryVisualCaptureTest {
                         )
                     }
                     onNodeWithTag("nav-item-feed").assertIsDisplayed()
+                    if (case.state.error != null && case.state.groups.isNotEmpty() && case.fontScale == 2f) {
+                        onNodeWithTag("library-grid").performScrollToIndex(16)
+                        onNodeWithTag("library-retry-read").assertIsDisplayed()
+                    }
                     val frame = if (case.state.groups.any { it.items.isNotEmpty() }) {
                         captureLoadedFrame(sources.values)
                     } else {

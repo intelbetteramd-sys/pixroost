@@ -14,6 +14,9 @@
     <string name="feed_loading">Загружаем фото и видео…</string>
     <string name="feed_read_error">Не удалось загрузить ленту.</string>
     <string name="feed_restart_after_error">Не удалось открыть хранилище ленты. Закройте приложение и откройте его снова.</string>
+    <string name="feed_both_unavailable">Источник недоступен.</string>
+    <string name="feed_reload">Загрузить ленту</string>
+    <string name="feed_refresh_source">Обновить источник</string>
     <string name="feed_retry">Повторить</string>
     <string name="feed_empty">Здесь пока нет фото и видео.</string>
     <string name="feed_empty_title">Здесь будут ваши фото</string>

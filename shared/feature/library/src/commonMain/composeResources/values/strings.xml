@@ -14,6 +14,9 @@
     <string name="feed_loading">Loading photos and videos…</string>
     <string name="feed_read_error">Couldn’t load the library.</string>
     <string name="feed_restart_after_error">Couldn’t open the library storage. Close the app and open it again.</string>
+    <string name="feed_both_unavailable">The source is unavailable.</string>
+    <string name="feed_reload">Reload library</string>
+    <string name="feed_refresh_source">Refresh source</string>
     <string name="feed_retry">Try again</string>
     <string name="feed_empty">No photos or videos yet.</string>
     <string name="feed_empty_title">Your photos will appear here</string>

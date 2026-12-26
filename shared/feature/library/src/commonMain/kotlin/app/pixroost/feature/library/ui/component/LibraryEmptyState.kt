@@ -19,7 +19,6 @@ import app.pixroost.designsystem.theme.PixroostTokens
 import app.pixroost.designsystem.ui.component.TonalButton
 import app.pixroost.feature.library.resources.Res
 import app.pixroost.feature.library.resources.feed_reset_filter
-import app.pixroost.feature.library.resources.feed_restart_after_error
 import app.pixroost.feature.library.resources.feed_retry
 import app.pixroost.feature.library.ui.model.LibraryConnectAction
 import app.pixroost.feature.library.ui.model.LibraryFeedState
@@ -56,17 +55,21 @@ internal fun LibraryEmptyState(
                 textAlign = TextAlign.Center,
             )
             Text(
-                stringResource(
-                    if (content.action == LibraryEmptyContent.Action.Retry && onRetry == null) {
-                        Res.string.feed_restart_after_error
-                    } else {
-                        content.body
-                    },
-                ),
+                stringResource(content.message(canRetry = onRetry != null)),
                 style = PixroostTokens.typography.body,
                 color = PixroostTokens.colors.textSecondary,
                 textAlign = TextAlign.Center,
             )
+            if (content.retryRead && onRetry != null) {
+                LibraryRecoveryActions(
+                    onRetry = onRetry,
+                    onRefresh = onRefresh,
+                    connectAction = connectAction.takeIf { content.action == LibraryEmptyContent.Action.Connect },
+                    onConnect = onConnect,
+                    isSynchronizing = isSynchronizing,
+                )
+                return@Column
+            }
             when (content.action) {
                 LibraryEmptyContent.Action.Retry -> if (onRetry != null) {
                     TonalButton(stringResource(Res.string.feed_retry), onRetry)
