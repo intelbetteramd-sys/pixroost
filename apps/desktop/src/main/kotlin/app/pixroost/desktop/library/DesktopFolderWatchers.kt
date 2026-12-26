@@ -44,6 +44,11 @@ internal class DesktopFolderWatchers(
         return scans
     }
 
+    /** A later folder may have received more signals while the worker was busy with earlier folders. */
+    fun beginScan(id: Long) {
+        watchers[id]?.consumePending()
+    }
+
     private inner class Subscription(private val source: FolderMediaSource) {
         var job: Job? = null
             private set
@@ -51,7 +56,12 @@ internal class DesktopFolderWatchers(
         private var pending = false
         private var scanOnFailure = true
 
-        // Drain before scanning. A signal received during the scan stays pending for the next turn.
+        @Synchronized
+        fun consumePending() {
+            pending = false
+        }
+
+        // Reserve one scan. Events after beginScan remain pending for the next turn.
         @Synchronized
         fun prepare(restartStopped: Boolean, manual: Boolean): Boolean {
             if (job == null || (restartStopped && status == Status.STOPPED)) {

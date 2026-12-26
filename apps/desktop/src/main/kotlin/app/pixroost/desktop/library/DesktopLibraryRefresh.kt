@@ -18,6 +18,7 @@ internal class DesktopLibraryRefresh(
         if (requested.isNotEmpty()) {
             connections.refresh(
                 sourceIds = requested,
+                beforeSource = watchers::beginScan,
                 beforePage = { source -> folders.persistRoot(source as FolderMediaSource) },
                 afterScan = { source -> folders.persistRoot(source as FolderMediaSource) },
             )

@@ -57,6 +57,7 @@ class LibraryConnections(
     /** Refreshes selected connections (all by default), retaining scan errors for untouched sources. */
     suspend fun refresh(
         sourceIds: Set<Long>? = null,
+        beforeSource: (Long) -> Unit = {},
         beforePage: suspend (PreviewSource) -> Unit = {},
         afterScan: suspend (PreviewSource) -> Unit = {},
     ) = withContext(dispatchers.io) {
@@ -72,6 +73,7 @@ class LibraryConnections(
             try {
                 for (source in connected.value.values.toList()) {
                     if (sourceIds != null && source.id !in sourceIds) continue
+                    beforeSource(source.id)
                     val result = synchronize(source, beforePage, afterScan)
                     // A local operation may time out, but cancellation of this worker must stop the loop.
                     currentCoroutineContext().ensureActive()

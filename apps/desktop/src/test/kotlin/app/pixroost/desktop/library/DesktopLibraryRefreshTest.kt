@@ -246,6 +246,48 @@ class DesktopLibraryRefreshTest {
         }
     }
 
+    @Test
+    fun `events during the first scan are consumed once by the later folder`() = runBlocking {
+        DesktopLibrarySourcesFixture().use { fixture ->
+            fixture.withSession {
+                folders.connect(fixture.root)
+                folders.connect(Files.createDirectory(fixture.root.resolveSibling("Second")))
+                val sources = folders.readyToWatch()
+                val first = sources.first().id
+                val signals = sources.associate { it.id to Channel<AppResult<Unit>>(Channel.UNLIMITED) }
+                val requests = Channel<Unit>(Channel.UNLIMITED)
+                val owner = SupervisorJob()
+                val watchers = DesktopFolderWatchers(
+                    CoroutineScope(coroutineContext + owner),
+                    observe = { signals.getValue(it.id).receiveAsFlow() },
+                ) { requests.trySend(Unit) }
+                try {
+                    watchers.update(sources, restartStopped = true)
+                    signals.values.forEach { it.send(AppResult.Success(Unit)) }
+                    repeat(2) { requests.awaitRequest() }
+                    val ids = watchers.update(sources, restartStopped = false)
+                    val visited = mutableListOf<Long>()
+                    connections.refresh(
+                        sourceIds = ids,
+                        beforeSource = watchers::beginScan,
+                        beforePage = { source ->
+                            visited.add(source.id)
+                            if (source.id == first) {
+                                signals.values.forEach { it.send(AppResult.Success(Unit)) }
+                                repeat(2) { requests.awaitRequest() }
+                            }
+                        },
+                    )
+                    assertEquals(sources.map { it.id }, visited)
+                    assertEquals(setOf(first), watchers.update(sources, restartStopped = false))
+                    assertTrue(watchers.update(sources, restartStopped = false).isEmpty())
+                } finally {
+                    owner.cancelAndJoin()
+                }
+            }
+        }
+    }
+
     private suspend fun Channel<Unit>.awaitRequest() = withTimeout(WATCH_TIMEOUT_MILLIS) { receive() }
 
     private companion object {

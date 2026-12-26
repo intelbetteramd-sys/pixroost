@@ -73,6 +73,7 @@ internal class DesktopLibraryRuntime private constructor(
     private val restartWatchers = AtomicBoolean()
     private val watchers = DesktopFolderWatchers(workerScope) { requests.trySend(Unit) }
     val failedWatcherIds = watchers.failedIds
+    val needsReconnection = folders.needsReconnection
     private val refresh = DesktopLibraryRefresh(connections, folders, watchers)
     val chooser = DesktopFolderChooser(
         capture = folders::capture,
