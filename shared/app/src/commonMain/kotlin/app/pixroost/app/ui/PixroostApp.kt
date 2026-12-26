@@ -22,7 +22,6 @@ import app.pixroost.app.navigation.AppSections
 import app.pixroost.app.navigation.NavigationStyle
 import app.pixroost.app.ui.component.AppNavigationHost
 import app.pixroost.app.ui.component.BottomBarLayout
-import app.pixroost.app.ui.component.NavigationUiConstants
 import app.pixroost.app.ui.component.PaneLayout
 import app.pixroost.app.ui.component.RailLayout
 import app.pixroost.designsystem.theme.PixroostFormFactor
@@ -79,7 +78,6 @@ fun PixroostApp(
                     sections = sections,
                     current = current,
                     selected = state.selectedPrimary,
-                    shortWindow = maxHeight < NavigationUiConstants.SHORT_WINDOW_HEIGHT,
                     onSelect = onSelect,
                     appBarActions = actions,
                     content = content,

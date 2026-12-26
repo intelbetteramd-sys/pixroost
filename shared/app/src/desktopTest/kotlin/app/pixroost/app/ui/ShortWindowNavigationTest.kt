@@ -1,5 +1,8 @@
 package app.pixroost.app.ui
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asSkiaBitmap
@@ -25,6 +28,7 @@ import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.v2.runDesktopComposeUiTest
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import app.pixroost.app.navigation.AppDestination
 import app.pixroost.app.navigation.AppPlatform
 import app.pixroost.app.navigation.AppSections
@@ -45,6 +49,38 @@ class ShortWindowNavigationTest {
 
     @Test
     fun `mobile tabs through the rail or bottom bar and opens settings`() = checkWindows(AppPlatform.Mobile)
+
+    @Test
+    fun `short phone preserves labels and content inside system insets`() {
+        val platform = AppPlatform.Mobile
+        val sections = AppSections.forPlatform(platform)
+        val original = Locale.getDefault()
+        try {
+            Locale.setDefault(Locale.forLanguageTag("ru"))
+            for (scale in listOf(1f, 2f)) {
+                runDesktopComposeUiTest(width = 480, height = 210) {
+                    setContent {
+                        CompositionLocalProvider(LocalDensity provides Density(1f, scale)) {
+                            Box(Modifier.fillMaxSize().testTag(ROOT).padding(vertical = 24.dp)) {
+                                PixroostApp(sections, platform, darkTheme = true)
+                            }
+                        }
+                    }
+                    checkContent(AppDestination.Feed)
+                    checkTraversal(sections, bottom = true, language = "ru")
+                    sections.primary.forEach { destination ->
+                        val node = onNodeWithTag(NavigationTestTags.item(destination)).fetchSemanticsNode()
+                        assertTrue(node.config[SemanticsProperties.Text].any { it.text.isNotBlank() }, destination.id)
+                    }
+                    onRoot().performKeyInput { pressKey(Key.Enter) }
+                    checkContent(AppDestination.Settings)
+                    capture("Mobile-insets-${(scale * 100).toInt()}", 480, 210)
+                }
+            }
+        } finally {
+            Locale.setDefault(original)
+        }
+    }
 
     private fun checkWindows(platform: AppPlatform) {
         val original = Locale.getDefault()
@@ -99,13 +135,17 @@ class ShortWindowNavigationTest {
             onRoot().performKeyInput { pressKey(Key.Tab) }
             checkFocused(destination)
         }
-        if (bottom) {
-            order.dropLast(1).asReversed().forEach { destination ->
-                onRoot().performKeyInput {
-                    keyDown(Key.ShiftLeft)
-                    pressKey(Key.Tab)
-                    keyUp(Key.ShiftLeft)
-                }
+        order.dropLast(1).asReversed().forEach { destination ->
+            onRoot().performKeyInput {
+                keyDown(Key.ShiftLeft)
+                pressKey(Key.Tab)
+                keyUp(Key.ShiftLeft)
+            }
+            checkFocused(destination)
+        }
+        if (!bottom) {
+            order.drop(1).forEach { destination ->
+                onRoot().performKeyInput { pressKey(Key.Tab) }
                 checkFocused(destination)
             }
         }
@@ -124,6 +164,7 @@ class ShortWindowNavigationTest {
         val text = semantics.getOrElse(SemanticsProperties.Text) { emptyList() }
         val descriptions = semantics.getOrElse(SemanticsProperties.ContentDescription) { emptyList() }
         assertTrue(text.any { it.text.isNotBlank() } || descriptions.any { it.isNotBlank() }, destination.id)
+        assertEquals(node.size.width.toFloat(), node.boundsInRoot.width, 0.5f, destination.id)
         assertTrue(node.size.height >= 36, "Collapsed item: ${destination.id}, ${node.size}")
         assertEquals(node.size.height.toFloat(), node.boundsInRoot.height, 0.5f, destination.id)
     }

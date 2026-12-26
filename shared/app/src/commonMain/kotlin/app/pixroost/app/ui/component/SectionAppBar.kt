@@ -15,6 +15,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import app.pixroost.app.navigation.AppDestination
 import app.pixroost.app.navigation.AppSections
 import app.pixroost.app.ui.NavigationTestTags
@@ -33,9 +34,10 @@ internal fun SectionAppBar(
     compact: Boolean = false,
     actions: @Composable () -> Unit = {},
 ) {
+    val height = if (compact) PixroostSpacing.space48 else NavigationUiConstants.APP_BAR_HEIGHT
     Row(
-        modifier.fillMaxWidth().heightIn(min = NavigationUiConstants.APP_BAR_HEIGHT)
-            .padding(horizontal = PixroostSpacing.space16, vertical = PixroostSpacing.space8),
+        modifier.fillMaxWidth().heightIn(min = height)
+            .padding(horizontal = PixroostSpacing.space16, vertical = if (compact) 0.dp else PixroostSpacing.space8),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
