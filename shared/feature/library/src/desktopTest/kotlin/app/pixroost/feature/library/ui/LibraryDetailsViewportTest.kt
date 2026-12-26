@@ -213,7 +213,7 @@ class LibraryDetailsViewportTest {
                 thumbnail = { _, modifier -> Box(modifier) },
                 onOpen = onOpen,
                 selectedAssetId = selectedAssetId,
-                onViewport = { feed = feed.copy(anchor = it) },
+                onViewport = { anchor, _ -> feed = feed.copy(anchor = anchor) },
             )
         }
 

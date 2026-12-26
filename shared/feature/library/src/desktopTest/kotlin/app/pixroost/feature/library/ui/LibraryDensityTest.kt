@@ -30,6 +30,7 @@ import app.pixroost.designsystem.theme.PixroostFormFactor
 import app.pixroost.designsystem.theme.PixroostTheme
 import app.pixroost.feature.library.resources.Res
 import app.pixroost.feature.library.resources.feed_density_columns
+import app.pixroost.feature.library.ui.component.LibraryGridPresentation
 import app.pixroost.feature.library.ui.model.LibraryFeedState
 import app.pixroost.library.domain.model.LibraryDateGroup
 import org.jetbrains.compose.resources.stringResource
@@ -39,6 +40,28 @@ import kotlin.test.assertNotNull
 
 @OptIn(ExperimentalTestApi::class)
 class LibraryDensityTest {
+    @Test
+    fun rapidZoomStepsUseTheLastChoiceBeforeRecomposition() = runComposeUiTest {
+        val choices = mutableListOf<Int>()
+        lateinit var grid: LibraryGridPresentation
+        setContent {
+            val presentation = LibraryGridPresentation.rememberPresentation(
+                phone = true,
+                desktop = false,
+                onBeforeChange = {},
+                externalColumns = 3,
+                onSelect = { choices.add(it) },
+            )
+            SideEffect { grid = presentation }
+        }
+        runOnIdle {
+            grid.zoom(inward = false)
+            grid.zoom(inward = false)
+            grid.zoom(inward = true)
+            assertEquals(listOf(4, 6, 4), choices)
+        }
+    }
+
     @Test
     fun `large text starts with three columns and pinch choice restores with the viewport`() = runComposeUiTest {
         var state by mutableStateOf(initialState())
@@ -66,7 +89,7 @@ class LibraryDensityTest {
                                 LibraryScreen(
                                     state, {}, {}, {}, {},
                                     thumbnail = { item, modifier -> Spacer(modifier.testTag("media-${item.assetId}")) },
-                                    onViewport = { state = state.copy(anchor = it) },
+                                    onViewport = { anchor, _ -> state = state.copy(anchor = anchor) },
                                     onSelectDensity = { choices.add(it) },
                                     windowWidthDp = 360.dp,
                                 )

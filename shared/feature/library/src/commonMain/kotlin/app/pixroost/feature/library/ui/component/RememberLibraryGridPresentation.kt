@@ -18,10 +18,10 @@ internal fun rememberLibraryGridPresentation(
     phone: Boolean,
     desktop: Boolean,
     width: Dp,
-    onViewport: (LibraryFeedAnchor?) -> Unit,
+    onViewport: (LibraryFeedAnchor?, Long) -> Unit,
     onSelectDensity: (Int) -> Unit,
 ): LibraryGridPresentation {
-    var pendingAnchor by remember { mutableStateOf<LibraryFeedAnchor?>(null) }
+    var pendingAnchor by remember(state.positionVersion) { mutableStateOf<LibraryFeedAnchor?>(null) }
     val presentation = LibraryGridPresentation.rememberPresentation(
         phone,
         desktop,

@@ -22,6 +22,7 @@ data class LibraryFeedState(
     val canReturnToLatest: Boolean = false,
     val anchor: LibraryFeedAnchor? = null,
     val selectedColumns: Int? = null,
+    val windowVersion: Long = 0,
 ) {
     val filteredCount: Long get() = timeline.sumOf(LibraryTimelineEntry::count)
 }

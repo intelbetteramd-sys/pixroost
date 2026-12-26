@@ -34,7 +34,7 @@ class LibraryFeedRefreshTest {
         controller.selectFilter(filter)
         runCurrent()
         val anchor = LibraryFeedAnchor(LibraryCursor(null, 250), 17)
-        controller.updateViewport(anchor)
+        controller.updateViewport(anchor, controller.state.value.windowVersion)
         runCurrent()
         for (latest in listOf(400L, 500L, 500L)) {
             newest = latest
@@ -84,7 +84,7 @@ class LibraryFeedRefreshTest {
         val controller = LibraryFeedController(data, backgroundScope, TimeZone.UTC)
         runCurrent()
         val anchor = LibraryFeedAnchor(LibraryCursor(null, 250), 17)
-        controller.updateViewport(anchor)
+        controller.updateViewport(anchor, controller.state.value.windowVersion)
         runCurrent()
         newest = 400
         data.invalidations.emit(Unit)
