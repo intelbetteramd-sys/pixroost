@@ -51,14 +51,14 @@ fun LibraryScreen(
     windowWidthDp: Dp? = null,
     selectedAssetId: Long? = null,
     photoOpen: Boolean = false,
+    sourceWarning: String? = null,
 ) {
     val grid = rememberLazyGridState()
     val focus = LibraryFeedFocus.rememberFocus(selectedAssetId, grid, state, photoOpen)
 
     val desktop = PixroostTokens.formFactor == PixroostFormFactor.Desktop
-    val background = if (desktop) PixroostTokens.colors.surface else PixroostTokens.colors.background
     val phone = LibraryWindow.isPhone(windowWidthDp)
-    BoxWithConstraints(modifier.fillMaxSize().background(background)) {
+    BoxWithConstraints(modifier.fillMaxSize().background(LibraryWindow.background(desktop))) {
         val presentation = rememberLibraryGridPresentation(
             state,
             grid,
@@ -95,6 +95,7 @@ fun LibraryScreen(
                 onFilter = onFilter,
                 isSynchronizing = isSynchronizing,
                 isLimitedAccess = isLimitedAccess,
+                sourceWarning = sourceWarning,
                 connectionError = connectionError,
                 connectAction = connectAction,
                 onConnect = onConnect,

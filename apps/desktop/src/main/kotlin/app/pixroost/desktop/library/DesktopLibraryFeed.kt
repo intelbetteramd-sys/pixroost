@@ -12,10 +12,12 @@ import app.pixroost.feature.library.ui.LibraryThumbnail
 import app.pixroost.feature.library.ui.model.LibraryConnectAction
 import app.pixroost.feature.library.ui.model.LibraryPhotoAccess
 import app.pixroost.sources.api.domain.model.MediaType
+import java.util.ResourceBundle
 
 @Composable
 internal fun DesktopLibraryFeed(runtime: DesktopLibraryRuntime, onConnect: () -> Unit) {
     val state by runtime.connections.state.collectAsState()
+    val failedWatchers by runtime.failedWatcherIds.collectAsState()
     LibraryDetailsRoute(
         controller = runtime.details,
         preview = { item, modifier ->
@@ -34,6 +36,11 @@ internal fun DesktopLibraryFeed(runtime: DesktopLibraryRuntime, onConnect: () ->
                 controller = runtime.controller,
                 isSynchronizing = state.isSynchronizing,
                 connectionError = state.error,
+                sourceWarning = if (failedWatchers.isEmpty()) {
+                    null
+                } else {
+                    ResourceBundle.getBundle("library").getString("folder_watch_warning")
+                },
                 connectAction = LibraryConnectAction.Folder,
                 onConnect = onConnect,
                 onRefresh = runtime::requestRefresh,

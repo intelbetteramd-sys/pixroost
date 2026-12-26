@@ -13,18 +13,21 @@ internal class DesktopLibraryRefresh(
 ) {
     suspend fun run(scan: Boolean, restartStopped: Boolean) {
         var unavailable: AppError? = null
-        if (scan) {
+        val sources = folders.readyToWatch()
+        val requested = watchers.update(sources, restartStopped, manual = scan)
+        if (requested.isNotEmpty()) {
             connections.refresh(
+                sourceIds = requested,
                 beforePage = { source -> folders.persistRoot(source as FolderMediaSource) },
                 afterScan = { source -> folders.persistRoot(source as FolderMediaSource) },
             )
-        } else {
-            for (source in folders.readyToWatch()) {
+        }
+        if (restartStopped && !scan) {
+            for (source in sources.filterNot { it.id in requested }) {
                 val result = source.checkAvailability()
                 if (result is AppResult.Failure && unavailable == null) unavailable = result.error
             }
         }
-        watchers.update(folders.readyToWatch(), restartStopped)
         unavailable?.let(connections::reportError)
     }
 }

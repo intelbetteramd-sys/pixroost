@@ -71,13 +71,15 @@ internal class DesktopLibraryRuntime private constructor(
     private val requests = Channel<Unit>(Channel.CONFLATED)
     private val scanRequested = AtomicBoolean()
     private val restartWatchers = AtomicBoolean()
-    private val watchers = DesktopFolderWatchers(workerScope, ::requestScan)
+    private val watchers = DesktopFolderWatchers(workerScope) { requests.trySend(Unit) }
+    val failedWatcherIds = watchers.failedIds
     private val refresh = DesktopLibraryRefresh(connections, folders, watchers)
     val chooser = DesktopFolderChooser(
         capture = folders::capture,
         onSelected = {
             selections.add(it)
-            requestRefresh()
+            restartWatchers.set(true)
+            requests.trySend(Unit)
         },
         onFailure = connections::reportError,
     )
@@ -93,19 +95,19 @@ internal class DesktopLibraryRuntime private constructor(
                     val restore = if (restored) AppResult.Success(Unit) else folders.restore()
                     restored = true
                     val registration = registerSelections()
-                    refresh.run(scan, restart)
+                    refresh.run(scan, restartStopped = restart || scan)
                     if (registration is AppResult.Failure) connections.reportError(registration.error)
                     if (restore is AppResult.Failure) connections.reportError(restore.error)
                 }
                 if (result is AppResult.Failure) connections.reportError(result.error)
             }
         }
-        requestRefresh()
+        requests.trySend(Unit)
     }
 
     fun requestRefresh() {
-        restartWatchers.set(true)
-        requestScan()
+        scanRequested.set(true)
+        requests.trySend(Unit)
     }
 
     fun onWindowFocus() {
@@ -116,11 +118,6 @@ internal class DesktopLibraryRuntime private constructor(
     override fun close() {
         requests.close()
         resources.close()
-    }
-
-    private fun requestScan() {
-        scanRequested.set(true)
-        requests.trySend(Unit)
     }
 
     private suspend fun debounceRequests() {
