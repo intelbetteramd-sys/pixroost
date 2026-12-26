@@ -5,6 +5,9 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
@@ -26,10 +29,12 @@ internal fun WideRail(sections: AppSections, current: AppDestination, onSelect: 
     val width = (labelWidth + NavigationUiConstants.WIDE_RAIL_DECORATION)
         .coerceIn(NavigationUiConstants.WIDE_RAIL_MIN, NavigationUiConstants.WIDE_RAIL_MAX)
     Column(
-        Modifier.width(width).fillMaxHeight().padding(
-            horizontal = PixroostSpacing.space12,
-            vertical = PixroostSpacing.space16,
-        ),
+        Modifier.width(width).fillMaxHeight()
+            .verticalScroll(rememberScrollState()).selectableGroup()
+            .padding(
+                horizontal = PixroostSpacing.space12,
+                vertical = PixroostSpacing.space16,
+            ),
     ) {
         sections.primary.forEach { PaneItem(it, it == current, onSelect, wideRail = true) }
         Spacer(Modifier.weight(1f))

@@ -1,10 +1,16 @@
 package app.pixroost.app.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -26,6 +32,7 @@ import app.pixroost.app.ui.component.PaneLayout
 import app.pixroost.app.ui.component.RailLayout
 import app.pixroost.designsystem.theme.PixroostFormFactor
 import app.pixroost.designsystem.theme.PixroostTheme
+import app.pixroost.designsystem.theme.PixroostTokens
 
 /** The app on every platform: picks the navigation style for the window and shows the current section. */
 @Composable
@@ -46,12 +53,7 @@ fun PixroostApp(
     // Keep the host and its section state when the window switches navigation layouts.
     val navigationHost = remember(sections, state) {
         movableContentOf { stack: List<AppDestination>, content: @Composable (AppDestination) -> Unit ->
-            AppNavigationHost(
-                sections = sections,
-                backStack = stack,
-                onBack = { state.back() },
-                sectionContent = content,
-            )
+            AppNavigationHost(sections, stack, onBack = { state.back() }, sectionContent = content)
         }
     }
     val actionsHost = remember {
@@ -62,8 +64,16 @@ fun PixroostApp(
 
     val formFactor = if (platform == AppPlatform.Desktop) PixroostFormFactor.Desktop else PixroostFormFactor.Mobile
     PixroostTheme(darkTheme = darkTheme, formFactor = formFactor) {
+        // Measure safe height here without adding a subcomposition around the movable photo host.
+        // Consume side insets inside each layout so navigation and feed use the same window width.
+        val safeArea = if (platform == AppPlatform.Mobile) {
+            Modifier.background(PixroostTokens.colors.background)
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical))
+        } else {
+            Modifier
+        }
         BoxWithConstraints(
-            modifier.onPreviewKeyEvent {
+            modifier.then(safeArea).onPreviewKeyEvent {
                 it.key == Key.Escape && it.type == KeyEventType.KeyUp && onEscape(current)
             },
         ) {
@@ -78,6 +88,7 @@ fun PixroostApp(
                     sections = sections,
                     current = current,
                     selected = state.selectedPrimary,
+                    availableHeight = maxHeight,
                     onSelect = onSelect,
                     appBarActions = actions,
                     content = content,

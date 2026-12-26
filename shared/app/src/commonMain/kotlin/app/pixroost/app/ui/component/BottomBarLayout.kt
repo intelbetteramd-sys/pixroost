@@ -17,6 +17,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
 import app.pixroost.app.navigation.AppDestination
 import app.pixroost.app.navigation.AppSections
 import app.pixroost.app.ui.NavigationTestTags
@@ -32,6 +33,7 @@ internal fun BottomBarLayout(
     sections: AppSections,
     current: AppDestination,
     selected: AppDestination,
+    availableHeight: Dp,
     onSelect: (AppDestination) -> Unit,
     modifier: Modifier = Modifier,
     appBarActions: @Composable () -> Unit = {},
@@ -39,40 +41,44 @@ internal fun BottomBarLayout(
 ) {
     val colors = PixroostTokens.colors
     val largeText = LocalDensity.current.fontScale >= NavigationUiConstants.LARGE_TEXT_SCALE
+    val compact = availableHeight < NavigationUiConstants.SHORT_WINDOW_HEIGHT &&
+        (largeText || availableHeight < NavigationUiConstants.MIN_PHONE_HEIGHT)
     Column(modifier.fillMaxSize().background(colors.background).safeDrawingPadding()) {
-        SectionAppBar(current, sections, onSelect, actions = appBarActions)
+        SectionAppBar(current, sections, onSelect, compact = compact, actions = appBarActions)
         Column(Modifier.weight(1f)) { content() }
         HorizontalDivider(color = colors.line)
-        NavigationBar(
-            modifier = Modifier.heightIn(
-                min = if (largeText) {
-                    NavigationUiConstants.LARGE_TEXT_BOTTOM_BAR_HEIGHT
-                } else {
-                    NavigationUiConstants.BOTTOM_BAR_HEIGHT
-                },
-            ),
-            containerColor = colors.surface,
-        ) {
-            sections.primary.forEach { destination ->
-                val active = destination == selected
-                val title = sectionTitle(destination)
-                NavigationBarItem(
-                    selected = active,
-                    onClick = { onSelect(destination) },
-                    icon = { SectionGlyph(destination, selected = active) },
-                    modifier = Modifier.testTag(NavigationTestTags.item(destination))
-                        .semantics { contentDescription = title },
-                    label = {
-                        NavigationLabel(destination, active)
+        if (compact) {
+            CompactBottomBar(sections, selected, onSelect)
+        } else {
+            NavigationBar(
+                modifier = Modifier.heightIn(
+                    min = if (largeText) {
+                        NavigationUiConstants.LARGE_TEXT_BOTTOM_BAR_HEIGHT
+                    } else {
+                        NavigationUiConstants.BOTTOM_BAR_HEIGHT
                     },
-                    colors = NavigationBarItemDefaults.colors(
-                        selectedIconColor = colors.onTonal,
-                        selectedTextColor = colors.text,
-                        unselectedIconColor = colors.textSecondary,
-                        unselectedTextColor = colors.textSecondary,
-                        indicatorColor = colors.tonal,
-                    ),
-                )
+                ),
+                containerColor = colors.surface,
+            ) {
+                sections.primary.forEach { destination ->
+                    val active = destination == selected
+                    val title = sectionTitle(destination)
+                    NavigationBarItem(
+                        selected = active,
+                        onClick = { onSelect(destination) },
+                        icon = { SectionGlyph(destination, selected = active) },
+                        modifier = Modifier.testTag(NavigationTestTags.item(destination))
+                            .semantics { contentDescription = title },
+                        label = { NavigationLabel(destination, active) },
+                        colors = NavigationBarItemDefaults.colors(
+                            selectedIconColor = colors.onTonal,
+                            selectedTextColor = colors.text,
+                            unselectedIconColor = colors.textSecondary,
+                            unselectedTextColor = colors.textSecondary,
+                            indicatorColor = colors.tonal,
+                        ),
+                    )
+                }
             }
         }
     }
