@@ -26,9 +26,9 @@ internal class LibraryUpserts(
         val changed = previous != null && contentChanged(previous, checkNotNull(oldAsset), media, reportedSha)
         val published = previous?.state == InstanceState.PRESENT && previous.isAccessible
         if (published && full?.defer(media, checkNotNull(previous), changed, reportedSha) == true) return
-        val assetId = resolveAsset(media, previous, oldAsset, reportedSha, changed)
-
         val verified = verifiedCopy(previous, changed)
+        val sha = verified?.sha256 ?: reportedSha
+        val assetId = resolveAsset(media, previous, oldAsset, sha, changed)
         val copy = InstanceEntity(
             id = previous?.id ?: 0,
             assetId = assetId,
@@ -39,7 +39,7 @@ internal class LibraryUpserts(
             mimeType = media.mimeType,
             sizeBytes = media.sizeBytes,
             md5 = parseReportedHex(media.md5, LibraryConstants.MD5_HEX_LENGTH),
-            sha256 = verified?.sha256 ?: reportedSha,
+            sha256 = sha,
             providerHash = media.providerHash,
             quality = LibraryMappings.quality(media.quality),
             modifiedAt = media.modifiedAt?.toEpochMilliseconds(),
@@ -66,7 +66,7 @@ internal class LibraryUpserts(
         media: SourceMedia,
         previous: InstanceEntity?,
         oldAsset: AssetEntity?,
-        reportedSha: ByteArray?,
+        sha: ByteArray?,
         changed: Boolean,
     ): Long {
         val metadata = AssetEntity(
@@ -76,15 +76,17 @@ internal class LibraryUpserts(
             height = media.height,
             durationMs = media.durationMillis,
         )
-        val exact = if (reportedSha != null && (previous?.sha256 == null || changed)) {
-            instanceIndex.findExactAsset(reportedSha, metadata.mediaType, previous?.id)
+        // Another source may have created an asset while this copy was missing.
+        val matchAgain = previous?.sha256 == null || previous.state == InstanceState.MISSING || changed
+        val exact = if (sha != null && matchAgain) {
+            instanceIndex.findExactAsset(sha, metadata.mediaType, previous?.id)
         } else {
             null
         }
         return if (exact != null) {
             exact
         } else if (
-            previous != null && oldAsset != null && canRetainAsset(previous, oldAsset, metadata, reportedSha, changed)
+            previous != null && oldAsset != null && canRetainAsset(previous, oldAsset, metadata, sha, changed)
         ) {
             if (!instanceIndex.hasOtherCopies(oldAsset.id, previous.id)) {
                 val updated = oldAsset.copy(
