@@ -23,7 +23,16 @@ jobs:
   check:
     name: Check labels
     runs-on: ubuntu-latest
+    outputs:
+      apply: ${{ steps.target.outputs.apply }}
     steps:
+      # Actions expressions compare strings case-insensitively. Branch names are case-sensitive.
+      - name: Check the exact target branch
+        id: target
+        run: |
+          case "$GITHUB_EVENT_NAME:$GITHUB_REF" in
+            push:refs/heads/main|workflow_dispatch:refs/heads/main) echo "apply=true" >> "$GITHUB_OUTPUT" ;;
+          esac
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -37,7 +46,7 @@ jobs:
   apply:
     name: Apply labels
     needs: check
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    if: needs.check.outputs.apply == 'true'
     permissions:
       contents: read
       issues: write
