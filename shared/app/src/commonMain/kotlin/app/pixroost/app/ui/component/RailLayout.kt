@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -29,7 +28,7 @@ internal fun RailLayout(
     appBarActions: @Composable () -> Unit = {},
     content: @Composable () -> Unit,
 ) {
-    Row(modifier.fillMaxSize().background(PixroostTokens.colors.background).safeDrawingPadding()) {
+    Row(modifier.fillMaxSize().background(PixroostTokens.colors.background)) {
         if (LocalDensity.current.fontScale >= NavigationUiConstants.LARGE_TEXT_SCALE) {
             WideRail(sections, current, onSelect)
         } else {

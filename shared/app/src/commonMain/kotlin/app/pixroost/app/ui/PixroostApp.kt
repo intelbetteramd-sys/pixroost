@@ -1,5 +1,6 @@
 package app.pixroost.app.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -26,6 +27,7 @@ import app.pixroost.app.ui.component.PaneLayout
 import app.pixroost.app.ui.component.RailLayout
 import app.pixroost.designsystem.theme.PixroostFormFactor
 import app.pixroost.designsystem.theme.PixroostTheme
+import app.pixroost.designsystem.theme.PixroostTokens
 
 /** The app on every platform: picks the navigation style for the window and shows the current section. */
 @Composable
@@ -62,15 +64,22 @@ fun PixroostApp(
 
     val formFactor = if (platform == AppPlatform.Desktop) PixroostFormFactor.Desktop else PixroostFormFactor.Mobile
     PixroostTheme(darkTheme = darkTheme, formFactor = formFactor) {
+        // Measure the usable window once. Moving the navigation host across nested subcompositions
+        // would dispose an open photo when the feed switches to its immersive layout.
+        val safeArea = if (platform == AppPlatform.Mobile) {
+            Modifier.background(PixroostTokens.colors.background).safeDrawingPadding()
+        } else {
+            Modifier
+        }
         BoxWithConstraints(
-            modifier.onPreviewKeyEvent {
+            modifier.then(safeArea).onPreviewKeyEvent {
                 it.key == Key.Escape && it.type == KeyEventType.KeyUp && onEscape(current)
             },
         ) {
             val content: @Composable () -> Unit = { navigationHost(backStack, sectionContent) }
             val actions: @Composable () -> Unit = { actionsHost(current, appBarActions) }
             if (current == AppDestination.Feed && immersiveFeed) {
-                Box(Modifier.fillMaxSize().safeDrawingPadding()) { content() }
+                Box(Modifier.fillMaxSize()) { content() }
                 return@BoxWithConstraints
             }
             when (NavigationStyle.forWindow(platform, maxWidth.value.toInt())) {
@@ -78,6 +87,7 @@ fun PixroostApp(
                     sections = sections,
                     current = current,
                     selected = state.selectedPrimary,
+                    availableHeight = maxHeight,
                     onSelect = onSelect,
                     appBarActions = actions,
                     content = content,
