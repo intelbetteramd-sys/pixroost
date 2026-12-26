@@ -8,6 +8,7 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.v2.runDesktopComposeUiTest
 import app.pixroost.core.result.StorageError
 import app.pixroost.library.domain.model.LibraryFilter
@@ -39,11 +40,9 @@ class LibraryVisualCaptureTest {
                     connectionError = StorageError(),
                 ),
             )
-            if (case.fontScale == 1f || case.width == 1280) {
-                capture(
-                    case.copy(name = "recovery-loaded-${case.name}", state = failed, connectionError = StorageError()),
-                )
-            }
+            capture(
+                case.copy(name = "recovery-loaded-${case.name}", state = failed, connectionError = StorageError()),
+            )
         }
     }
 
@@ -80,6 +79,10 @@ class LibraryVisualCaptureTest {
                         )
                     }
                     onNodeWithTag("nav-item-feed").assertIsDisplayed()
+                    if (case.state.error != null && case.state.groups.isNotEmpty() && case.fontScale == 2f) {
+                        onNodeWithTag("library-grid").performScrollToIndex(16)
+                        onNodeWithTag("library-retry-read").assertIsDisplayed()
+                    }
                     val frame = if (case.state.groups.any { it.items.isNotEmpty() }) {
                         captureLoadedFrame(sources.values)
                     } else {

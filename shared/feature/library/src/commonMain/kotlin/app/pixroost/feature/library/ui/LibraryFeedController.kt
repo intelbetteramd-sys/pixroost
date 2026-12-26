@@ -36,6 +36,7 @@ class LibraryFeedController(
     private val mutex = Mutex()
     private var generation = 0L
     private var work: Job? = null
+    private var inFlight: LibraryFeedLoad? = null
     private var cursor: LibraryCursor? = null
     private var window = LibraryFeedWindow()
     private var failed: LibraryFeedLoad? = null
@@ -71,7 +72,8 @@ class LibraryFeedController(
                     generation++
                     work?.cancel()
                     work = null
-                    failed = afterSubscribe
+                    failed = afterSubscribe ?: inFlight ?: failed
+                    inFlight = null
                     afterSubscribe = null
                     observing = false
                     mutableState.value = state.value.copy(loading = false, error = error)
@@ -110,7 +112,16 @@ class LibraryFeedController(
     }
 
     fun retry() = submit {
-        failed ?: if (!observing) LibraryFeedLoad.Refresh(state.value.filter, window) else null
+        when {
+            failed is LibraryFeedLoad.Append && (refreshPending || !observing) ->
+                LibraryFeedLoad.Refresh(state.value.filter, window.copy(pages = window.pages + 1))
+
+            failed != null -> failed
+
+            !observing -> LibraryFeedLoad.Refresh(state.value.filter, window)
+
+            else -> null
+        }
     }
 
     // Enter the FIFO mutex in call order. A state-only command returns null instead of scheduling a read.
@@ -167,6 +178,7 @@ class LibraryFeedController(
         }
         // A fresh read includes earlier invalidations. An append still needs the old pages refreshed.
         if (load !is LibraryFeedLoad.Append) refreshPending = false
+        inFlight = load
         work = scope.launch {
             // The request and its anchor are one snapshot. Compare with the live viewport only at publication.
             val result = appCatching { load.read(data, timeZone, base, window) }
@@ -178,6 +190,7 @@ class LibraryFeedController(
 
     private fun finish(load: LibraryFeedLoad, result: AppResult<LibraryFeedRead>) {
         work = null
+        inFlight = null
         mutableState.value = when (result) {
             is AppResult.Success -> {
                 result.value.followUp(load, state.value, window)?.let { return start(it) }

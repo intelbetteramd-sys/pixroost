@@ -4,13 +4,11 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -35,11 +33,13 @@ import app.pixroost.designsystem.theme.PixroostSpacing
 import app.pixroost.designsystem.theme.PixroostTokens
 import app.pixroost.feature.library.ui.model.LibraryFeedState
 import app.pixroost.library.domain.model.LibraryItem
+import kotlinx.datetime.LocalDate
 
 @Composable
 internal fun LibraryFeedGrid(
     state: LibraryFeedState,
-    columns: GridCells,
+    presentation: LibraryGridPresentation,
+    onJumpMonth: (LocalDate?) -> Unit,
     grid: LazyGridState,
     onLoadMore: () -> Unit,
     onRetry: () -> Unit,
@@ -63,13 +63,13 @@ internal fun LibraryFeedGrid(
     var headerHeight by remember { mutableIntStateOf(0) }
     val emptyHeight = (viewportHeight - with(LocalDensity.current) { headerHeight.toDp() }).coerceAtLeast(0.dp)
     val loadMore by rememberUpdatedState(onLoadMore)
-    Column(modifier) {
-        if (state.groups.isNotEmpty() && state.error != null) {
-            LibraryFeedStatus(state, onRetry, Modifier.heightIn(max = viewportHeight / 2))
-        }
+    LibraryFeedViewport(state, grid, onRetry, onJumpMonth, viewportHeight, modifier) {
         LazyVerticalGrid(
-            columns = columns,
-            modifier = Modifier.fillMaxSize().focusRequester(focus.gridRequester).focusable()
+            columns = presentation.columns,
+            modifier = Modifier.fillMaxSize()
+                .libraryDensityGesture(presentation.phone, presentation::zoom)
+                .libraryDensitySemantics(presentation)
+                .focusRequester(focus.gridRequester).focusable()
                 .testTag("library-grid"),
             state = grid,
             contentPadding = contentPadding,
