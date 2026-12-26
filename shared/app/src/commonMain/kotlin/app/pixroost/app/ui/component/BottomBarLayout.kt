@@ -33,19 +33,21 @@ internal fun BottomBarLayout(
     current: AppDestination,
     selected: AppDestination,
     onSelect: (AppDestination) -> Unit,
+    shortWindow: Boolean,
     modifier: Modifier = Modifier,
     appBarActions: @Composable () -> Unit = {},
     content: @Composable () -> Unit,
 ) {
     val colors = PixroostTokens.colors
     val largeText = LocalDensity.current.fontScale >= NavigationUiConstants.LARGE_TEXT_SCALE
+    val compact = shortWindow && largeText
     Column(modifier.fillMaxSize().background(colors.background).safeDrawingPadding()) {
-        SectionAppBar(current, sections, onSelect, actions = appBarActions)
+        SectionAppBar(current, sections, onSelect, compact = compact, actions = appBarActions)
         Column(Modifier.weight(1f)) { content() }
         HorizontalDivider(color = colors.line)
         NavigationBar(
             modifier = Modifier.heightIn(
-                min = if (largeText) {
+                min = if (largeText && !compact) {
                     NavigationUiConstants.LARGE_TEXT_BOTTOM_BAR_HEIGHT
                 } else {
                     NavigationUiConstants.BOTTOM_BAR_HEIGHT
@@ -62,8 +64,10 @@ internal fun BottomBarLayout(
                     icon = { SectionGlyph(destination, selected = active) },
                     modifier = Modifier.testTag(NavigationTestTags.item(destination))
                         .semantics { contentDescription = title },
-                    label = {
-                        NavigationLabel(destination, active)
+                    label = if (compact) {
+                        null
+                    } else {
+                        { NavigationLabel(destination, active) }
                     },
                     colors = NavigationBarItemDefaults.colors(
                         selectedIconColor = colors.onTonal,

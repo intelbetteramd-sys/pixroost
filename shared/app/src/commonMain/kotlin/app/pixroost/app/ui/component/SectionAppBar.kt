@@ -14,6 +14,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import app.pixroost.app.navigation.AppDestination
 import app.pixroost.app.navigation.AppSections
 import app.pixroost.app.ui.NavigationTestTags
@@ -29,6 +30,7 @@ internal fun SectionAppBar(
     onSelect: (AppDestination) -> Unit,
     modifier: Modifier = Modifier,
     showSettings: Boolean = true,
+    compact: Boolean = false,
     actions: @Composable () -> Unit = {},
 ) {
     Row(
@@ -39,7 +41,9 @@ internal fun SectionAppBar(
         Text(
             sectionTitle(current),
             Modifier.weight(1f),
-            style = PixroostTokens.typography.title,
+            style = if (compact) PixroostTokens.typography.heading else PixroostTokens.typography.title,
+            maxLines = if (compact) 1 else Int.MAX_VALUE,
+            overflow = if (compact) TextOverflow.Ellipsis else TextOverflow.Clip,
             color = PixroostTokens.colors.text,
         )
         actions()

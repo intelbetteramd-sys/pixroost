@@ -9,6 +9,9 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
@@ -31,6 +34,7 @@ internal fun PaneLayout(
     Row(modifier.fillMaxSize().background(colors.background)) {
         Column(
             Modifier.width(NavigationUiConstants.PANE_WIDTH).fillMaxHeight()
+                .verticalScroll(rememberScrollState()).selectableGroup()
                 .padding(PixroostSpacing.space4),
         ) {
             sections.primary.forEach { destination ->

@@ -15,6 +15,7 @@ internal object NavigationUiConstants {
     val PANE_MARK_HEIGHT: Dp = 16.dp
     val BOTTOM_BAR_HEIGHT: Dp = 80.dp
     val LARGE_TEXT_BOTTOM_BAR_HEIGHT: Dp = 128.dp
+    val SHORT_WINDOW_HEIGHT: Dp = 280.dp
     const val LARGE_TEXT_SCALE = 2f
     const val NAVIGATION_LABEL_MAX_LINES = 3
     const val GLYPH_VIEWPORT = 24f
