@@ -12,6 +12,8 @@ import app.pixroost.database.entity.SourceEntity
 import app.pixroost.database.model.SourceKind
 import app.pixroost.database.model.SourceStatus
 import app.pixroost.sources.folder.data.FolderMediaSource
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import java.nio.file.Path
 
 /** Only capture runs outside the refresh worker. It never reads or mutates registration state. */
@@ -23,6 +25,8 @@ internal class DesktopFolderSources(
 ) {
     private val dao = database.sourceDao()
     private val active = mutableMapOf<Long, FolderMediaSource>()
+    private val unresolved = MutableStateFlow(false)
+    val needsReconnection = unresolved.asStateFlow()
 
     suspend fun restore(): AppResult<Unit> {
         dao.recoverInterruptedSyncs()
@@ -91,8 +95,13 @@ internal class DesktopFolderSources(
         check(config.rootIdentity == identity) { "Folder identity changed" }
     }
 
-    suspend fun readyToWatch(): List<FolderMediaSource> =
-        savedFolders().filter { it.status != SourceStatus.DISABLED }.mapNotNull { active[it.id] }
+    suspend fun readyToWatch(): List<FolderMediaSource> {
+        val enabled = savedFolders().filter { it.status != SourceStatus.DISABLED }
+        val sources = enabled.mapNotNull { active[it.id] }
+        // A successful scan of another folder must not hide a failed restoration.
+        unresolved.value = sources.size != enabled.size
+        return sources
+    }
 
     private suspend fun savedFolders() = dao.getAll().filter { it.kind == SourceKind.LOCAL_FOLDER }
 

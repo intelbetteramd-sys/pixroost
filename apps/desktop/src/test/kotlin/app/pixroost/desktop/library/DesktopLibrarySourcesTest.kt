@@ -115,6 +115,33 @@ class DesktopLibrarySourcesTest {
     }
 
     @Test
+    fun `scanning another folder does not clear a failed restoration`() = runBlocking {
+        DesktopLibrarySourcesFixture().use { fixture ->
+            val other = Files.createDirectory(fixture.root.resolveSibling("Other"))
+            fixture.withSession {
+                database.sourceDao().insert(
+                    SourceEntity(
+                        kind = SourceKind.LOCAL_FOLDER,
+                        title = "Legacy",
+                        configJson = LibrarySourceConfigs.encode(LibrarySourceConfig(path = fixture.root.toString())),
+                        status = SourceStatus.ERROR,
+                    ),
+                )
+                folders.connect(other)
+            }
+            fixture.withSession {
+                assertIs<AppResult.Failure>(folders.restore())
+                val healthy = folders.readyToWatch().single()
+                connections.refresh(sourceIds = setOf(healthy.id))
+                assertTrue(folders.needsReconnection.value)
+                folders.connect(fixture.root)
+                assertEquals(2, folders.readyToWatch().size)
+                assertEquals(false, folders.needsReconnection.value)
+            }
+        }
+    }
+
+    @Test
     fun `an interrupted sync recovers before scanning a missing folder and succeeds when it returns`() = runBlocking {
         DesktopLibrarySourcesFixture().use { fixture ->
             val registered = fixture.registerAndScan()

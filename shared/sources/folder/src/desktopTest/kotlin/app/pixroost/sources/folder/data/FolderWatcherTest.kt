@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 import java.nio.file.Files
@@ -42,6 +43,30 @@ class FolderWatcherTest {
             } finally {
                 job.cancelAndJoin()
                 hints.close()
+            }
+        }
+    }
+
+    @Test
+    fun `two idle watchers leave a single IO worker available for a scan`() = runBlocking {
+        FolderFixture().use { first ->
+            FolderFixture().use { second ->
+                val single = object : DispatcherProvider by dispatchers {
+                    override val io = Dispatchers.IO.limitedParallelism(1)
+                }
+                val ready = Channel<AppResult<Unit>>(Channel.UNLIMITED)
+                val jobs = listOf(first.root, second.root).map { root ->
+                    launch { FolderWatcher(root, single).events().collect { ready.send(it) } }
+                }
+                try {
+                    withTimeout(5_000) {
+                        repeat(2) { assertIs<AppResult.Success<Unit>>(ready.receive()) }
+                        withContext(single.io) { assertEquals(true, Files.isDirectory(first.root)) }
+                    }
+                } finally {
+                    jobs.forEach { it.cancel() }
+                    jobs.forEach { it.join() }
+                }
             }
         }
     }

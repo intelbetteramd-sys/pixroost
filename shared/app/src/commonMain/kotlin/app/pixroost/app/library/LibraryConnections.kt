@@ -37,6 +37,7 @@ class LibraryConnections(
     private val mutableState = MutableStateFlow(LibraryConnectionState())
     val state = mutableState.asStateFlow()
     private val mutex = Mutex()
+    private val scanFailures = mutableMapOf<Long, AppError>()
 
     val resolver = PreviewSourceResolver { id ->
         val row = database.sourceDao().getById(id)
@@ -53,27 +54,41 @@ class LibraryConnections(
         mutableState.update { it.copy(error = error, previewEpoch = it.previewEpoch + 1) }
     }
 
-    /** A preview epoch also forces visible image requests to revalidate access after returning to the app. */
+    /** Refreshes selected connections (all by default), retaining scan errors for untouched sources. */
     suspend fun refresh(
+        sourceIds: Set<Long>? = null,
+        beforeSource: (Long) -> Unit = {},
         beforePage: suspend (PreviewSource) -> Unit = {},
         afterScan: suspend (PreviewSource) -> Unit = {},
     ) = withContext(dispatchers.io) {
         mutex.withLock {
-            mutableState.update { it.copy(isSynchronizing = true, error = null, previewEpoch = it.previewEpoch + 1) }
-            var failure: AppError? = null
+            if (sourceIds == null) scanFailures.clear() else scanFailures.keys.removeAll(sourceIds)
+            mutableState.update {
+                it.copy(
+                    isSynchronizing = true,
+                    error = scanFailures.values.firstOrNull(),
+                    previewEpoch = it.previewEpoch + 1,
+                )
+            }
             try {
                 for (source in connected.value.values.toList()) {
+                    if (sourceIds != null && source.id !in sourceIds) continue
+                    beforeSource(source.id)
                     val result = synchronize(source, beforePage, afterScan)
                     // A local operation may time out, but cancellation of this worker must stop the loop.
                     currentCoroutineContext().ensureActive()
                     when (result) {
                         is AppResult.Success -> Unit
-                        is AppResult.Failure -> if (failure == null) failure = result.error
+                        is AppResult.Failure -> scanFailures[source.id] = result.error
                     }
                 }
             } finally {
                 mutableState.update {
-                    it.copy(isSynchronizing = false, error = failure, connectedSources = connected.value.size)
+                    it.copy(
+                        isSynchronizing = false,
+                        error = scanFailures.values.firstOrNull(),
+                        connectedSources = connected.value.size,
+                    )
                 }
             }
         }

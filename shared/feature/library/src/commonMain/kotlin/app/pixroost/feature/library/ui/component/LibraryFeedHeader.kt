@@ -9,6 +9,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import app.pixroost.core.result.AppError
 import app.pixroost.designsystem.theme.PixroostFormFactor
@@ -36,6 +39,7 @@ internal fun LibraryFeedHeader(
     onRefresh: (() -> Unit)?,
     modifier: Modifier = Modifier,
     horizontalInset: Dp = PixroostSpacing.space16,
+    sourceWarning: String? = null,
 ) {
     val colors = PixroostTokens.colors
     val typography = PixroostTokens.typography
@@ -55,6 +59,14 @@ internal fun LibraryFeedHeader(
                 stringResource(Res.string.feed_to_latest),
                 { onFilter(state.filter) },
                 Modifier.testTag("library-to-latest"),
+            )
+        }
+        if (sourceWarning != null) {
+            Text(
+                sourceWarning,
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                style = typography.body,
+                color = colors.text,
             )
         }
         if (isLimitedAccess) LibraryLimitedAccess(onConnect)

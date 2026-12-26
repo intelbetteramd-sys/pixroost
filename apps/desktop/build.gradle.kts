@@ -16,6 +16,7 @@ dependencies {
     implementation(libs.kotlinx.coroutines.core)
     implementation(libs.kotlinx.datetime)
     testImplementation(kotlin("test"))
+    testImplementation(libs.compose.ui.test)
     testImplementation(libs.androidx.sqlite.bundled)
 }
 

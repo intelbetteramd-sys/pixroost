@@ -3,6 +3,7 @@ package app.pixroost.sources.folder.data
 import app.pixroost.core.dispatchers.DispatcherProvider
 import app.pixroost.core.result.AppResult
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
@@ -12,7 +13,6 @@ import java.io.IOException
 import java.nio.file.Path
 import java.nio.file.WatchKey
 import java.nio.file.WatchService
-import java.util.concurrent.TimeUnit
 
 /** Events are invalidations, never proof that a file disappeared. Every subscription owns its watcher. */
 internal class FolderWatcher(
@@ -39,6 +39,8 @@ internal class FolderWatcher(
                 context.ensureActive()
                 boundary.directory(root)
                 expected.verify(boundary.rootIdentity)
+                // Never occupy a dispatcher thread while waiting for the OS, even with many idle folders.
+                delay(FolderConstants.WATCH_POLL_MILLIS)
                 if (pollChanged(service, keys)) {
                     // Re-register the current tree before handing off the signal, including newly created directories.
                     register(service, keys, boundary)
@@ -51,16 +53,20 @@ internal class FolderWatcher(
     }.flowOn(dispatchers.io)
 
     private fun pollChanged(service: WatchService, keys: MutableMap<Path, Registration>): Boolean {
-        val key = service.poll(FolderConstants.WATCH_POLL_MILLIS, TimeUnit.MILLISECONDS)
-        return if (key == null || keys.values.none { it.key === key }) {
-            false
-        } else {
+        val first = service.poll() ?: return false
+        // A renamed directory can retain its original WatchKey and the old watchable path.
+        val active = keys.values.mapTo(mutableSetOf()) { it.key }
+        var changed = false
+        // Bound each tick even under a continuous stream of writes.
+        for (key in generateSequence(first) { service.poll() }.take(active.size)) {
+            if (key !in active) continue
             val events = key.pollEvents()
             val valid = key.reset()
             if (!valid && key.watchable() == root) throw IOException()
-            keys.entries.removeIf { !it.value.key.isValid }
-            events.isNotEmpty() || !valid
+            changed = changed || events.isNotEmpty() || !valid
         }
+        if (changed) keys.entries.removeIf { !it.value.key.isValid }
+        return changed
     }
 
     private fun register(service: WatchService, keys: MutableMap<Path, Registration>, boundary: NioFolderBoundary) {

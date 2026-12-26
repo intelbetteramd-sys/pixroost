@@ -15,6 +15,8 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
@@ -26,6 +28,7 @@ import app.pixroost.designsystem.theme.PixroostFormFactor
 import app.pixroost.designsystem.theme.PixroostTheme
 import app.pixroost.feature.library.resources.Res
 import app.pixroost.feature.library.resources.feed_jump_month
+import app.pixroost.feature.library.resources.feed_refresh
 import app.pixroost.feature.library.ui.model.LibraryFeedState
 import app.pixroost.library.domain.model.LibraryCursor
 import app.pixroost.library.domain.model.LibraryDateGroup
@@ -38,6 +41,32 @@ import kotlin.test.assertTrue
 
 @OptIn(ExperimentalTestApi::class)
 class LibraryScreenTest {
+    @Test
+    fun `empty desktop feed shows the source warning and keeps refresh available`() = runComposeUiTest {
+        val warning = "Folder updates unavailable"
+        var refresh = ""
+        var requests = 0
+        setContent {
+            PixroostTheme(formFactor = PixroostFormFactor.Desktop) {
+                refresh = stringResource(Res.string.feed_refresh)
+                LibraryScreen(
+                    LibraryFeedState(loading = false),
+                    {},
+                    {},
+                    {},
+                    {},
+                    thumbnail = { _, _ -> },
+                    sourceWarning = warning,
+                    onRefresh = { requests++ },
+                )
+            }
+        }
+
+        onNodeWithText(warning).assertIsDisplayed()
+        onNodeWithText(runOnIdle { refresh }).performClick()
+        runOnIdle { assertEquals(1, requests) }
+    }
+
     @Test
     fun `fifty thousand entries compose only the viewport before and after a distant scroll`() = runComposeUiTest {
         val total = 50_000

@@ -25,6 +25,7 @@ fun LibraryFeedRoute(
     windowWidthDp: Dp? = null,
     selectedAssetId: Long? = null,
     photoOpen: Boolean = false,
+    sourceWarning: String? = null,
 ) {
     val state by controller.state.collectAsState()
     LibraryScreen(
@@ -37,6 +38,7 @@ fun LibraryFeedRoute(
         modifier = modifier,
         isSynchronizing = isSynchronizing,
         isLimitedAccess = isLimitedAccess,
+        sourceWarning = sourceWarning,
         connectionError = connectionError,
         connectAction = connectAction,
         onConnect = onConnect,

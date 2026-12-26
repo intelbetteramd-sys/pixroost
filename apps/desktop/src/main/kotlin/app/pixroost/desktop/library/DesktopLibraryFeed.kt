@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import app.pixroost.core.result.StorageError
 import app.pixroost.feature.library.ui.LibraryCopyPreview
 import app.pixroost.feature.library.ui.LibraryDetailsRoute
 import app.pixroost.feature.library.ui.LibraryFeedRoute
@@ -12,10 +13,13 @@ import app.pixroost.feature.library.ui.LibraryThumbnail
 import app.pixroost.feature.library.ui.model.LibraryConnectAction
 import app.pixroost.feature.library.ui.model.LibraryPhotoAccess
 import app.pixroost.sources.api.domain.model.MediaType
+import java.util.ResourceBundle
 
 @Composable
 internal fun DesktopLibraryFeed(runtime: DesktopLibraryRuntime, onConnect: () -> Unit) {
     val state by runtime.connections.state.collectAsState()
+    val failedWatchers by runtime.failedWatcherIds.collectAsState()
+    val unresolved by runtime.needsReconnection.collectAsState()
     LibraryDetailsRoute(
         controller = runtime.details,
         preview = { item, modifier ->
@@ -33,7 +37,12 @@ internal fun DesktopLibraryFeed(runtime: DesktopLibraryRuntime, onConnect: () ->
             LibraryFeedRoute(
                 controller = runtime.controller,
                 isSynchronizing = state.isSynchronizing,
-                connectionError = state.error,
+                connectionError = state.error ?: if (unresolved) StorageError() else null,
+                sourceWarning = if (failedWatchers.isEmpty()) {
+                    null
+                } else {
+                    ResourceBundle.getBundle("library").getString("folder_watch_warning")
+                },
                 connectAction = LibraryConnectAction.Folder,
                 onConnect = onConnect,
                 onRefresh = runtime::requestRefresh,
