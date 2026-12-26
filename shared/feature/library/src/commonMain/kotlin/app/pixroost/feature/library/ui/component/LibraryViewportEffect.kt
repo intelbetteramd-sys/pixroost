@@ -21,7 +21,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 internal fun LibraryViewportEffect(
     state: LibraryFeedState,
     grid: LazyGridState,
-    onViewport: (LibraryFeedAnchor?) -> Unit,
+    onViewport: (LibraryFeedAnchor?, Long) -> Unit,
     layoutKey: Any? = null,
     pendingAnchor: LibraryFeedAnchor? = null,
     layoutAnchor: LibraryFeedAnchor? = null,
@@ -32,8 +32,12 @@ internal fun LibraryViewportEffect(
     val restored by rememberUpdatedState(onRestoreComplete)
     var displayedPosition by rememberSaveable { mutableLongStateOf(state.positionVersion) }
     var displayedLayout by remember { mutableStateOf(layoutKey) }
-    LaunchedEffect(grid, state.groups, state.positionVersion, layoutKey) {
-        val resizedAnchor = layoutAnchor.takeIf { displayedLayout != layoutKey }
+    // A previous collector can still call the updated callback. Keep its original window identity.
+    val windowVersion = state.windowVersion
+    LaunchedEffect(grid, state.groups, state.positionVersion, layoutKey, windowVersion) {
+        val resizedAnchor = layoutAnchor.takeIf {
+            displayedLayout != layoutKey && displayedPosition == state.positionVersion
+        }
         val anchor = pendingAnchor ?: resizedAnchor ?: state.anchor
         val target = anchor?.let { index.indexOf(it.cursor.assetId) }
         if ((anchor != null && target != null) || displayedPosition != state.positionVersion) {
@@ -50,6 +54,6 @@ internal fun LibraryViewportEffect(
         restored()
         snapshotFlow { index.anchorAt(grid) }
             .distinctUntilChanged()
-            .collect { report(it) }
+            .collect { report(it, windowVersion) }
     }
 }

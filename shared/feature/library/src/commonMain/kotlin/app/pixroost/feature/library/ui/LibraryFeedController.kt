@@ -85,13 +85,22 @@ class LibraryFeedController(
 
     fun jumpToMonth(monthStart: LocalDate?) = submit { LibraryFeedLoad.Seek(monthStart) }
 
-    fun updateViewport(anchor: LibraryFeedAnchor?) {
-        scope.launch { mutex.withLock { mutableState.value = state.value.copy(anchor = anchor) } }
+    /** Accept only reports from the grid window that produced them, including a scroll back to the top. */
+    fun updateViewport(anchor: LibraryFeedAnchor?, windowVersion: Long) = submit {
+        val current = state.value
+        if (windowVersion == current.windowVersion) mutableState.value = current.copy(anchor = anchor)
+        null
     }
 
     fun selectDensity(columns: Int) {
         require(LibraryGridDensity.entries.any { it.columns == columns }) { "Unsupported grid density" }
-        scope.launch { mutex.withLock { mutableState.value = state.value.copy(selectedColumns = columns) } }
+        submit {
+            val current = state.value
+            if (columns != current.selectedColumns) {
+                mutableState.value = current.copy(selectedColumns = columns, windowVersion = current.windowVersion + 1)
+            }
+            null
+        }
     }
 
     fun loadMore() = submit {
@@ -108,8 +117,9 @@ class LibraryFeedController(
         }
     }
 
-    private fun submit(load: () -> LibraryFeedLoad?) {
-        scope.launch(start = CoroutineStart.UNDISPATCHED) { mutex.withLock { load()?.let(::start) } }
+    // Enter the FIFO mutex in call order. A state-only command returns null instead of scheduling a read.
+    private fun submit(command: () -> LibraryFeedLoad?) {
+        scope.launch(start = CoroutineStart.UNDISPATCHED) { mutex.withLock { command()?.let(::start) } }
     }
 
     private fun invalidate() {
@@ -139,9 +149,15 @@ class LibraryFeedController(
             )
         }
         val reset = load is LibraryFeedLoad.Seek || (load is LibraryFeedLoad.Refresh && load.resetPosition)
-        mutableState.value = base.copy(loading = true, error = null, anchor = if (reset) null else base.anchor)
+        mutableState.value = base.copy(
+            loading = true,
+            error = null,
+            anchor = if (reset) null else base.anchor,
+            windowVersion = if (reset) base.windowVersion + 1 else base.windowVersion,
+        )
         work = scope.launch {
-            val result = appCatching { load.read(data, timeZone, base, window) { state.value.anchor } }
+            // The request and its anchor are one snapshot. Compare with the live viewport only at publication.
+            val result = appCatching { load.read(data, timeZone, base, window) }
             mutex.withLock {
                 if (generation == token) finish(load, result)
             }
@@ -152,23 +168,23 @@ class LibraryFeedController(
         work = null
         mutableState.value = when (result) {
             is AppResult.Success -> {
+                result.value.followUp(load, state.value, window)?.let { return start(it) }
                 val (loaded, next, loadedWindow) = result.value
                 cursor = next
                 window = loadedWindow
-                val latest = state.value.anchor?.takeIf { anchor ->
+                val current = state.value
+                val reset = loaded.positionVersion != current.positionVersion
+                val latest = current.anchor?.takeIf { anchor ->
                     loaded.groups.any { group -> group.items.any { it.assetId == anchor.cursor.assetId } }
                 }
                 loaded.copy(
                     loading = false,
                     error = null,
                     hasMore = next != null,
-                    selectedColumns = state.value.selectedColumns,
+                    selectedColumns = current.selectedColumns,
                     today = clock.now().toLocalDateTime(timeZone).date,
-                    anchor = if (loaded.positionVersion == state.value.positionVersion) {
-                        latest ?: loaded.anchor
-                    } else {
-                        null
-                    },
+                    anchor = if (reset) null else latest,
+                    windowVersion = current.windowVersion + 1,
                 )
             }
 

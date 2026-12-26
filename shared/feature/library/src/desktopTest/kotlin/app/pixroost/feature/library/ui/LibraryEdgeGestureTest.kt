@@ -47,7 +47,7 @@ class LibraryEdgeGestureTest {
                         state, {}, {}, {}, {},
                         thumbnail = { item, modifier -> Spacer(modifier.testTag("media-${item.assetId}")) },
                         onOpen = { opened.add(it) },
-                        onViewport = { viewport = it },
+                        onViewport = { anchor, _ -> viewport = anchor },
                         windowWidthDp = 320.dp,
                     )
                 }

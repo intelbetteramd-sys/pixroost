@@ -5,10 +5,6 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
@@ -21,10 +17,7 @@ import app.pixroost.feature.library.ui.component.LibraryEmptyState
 import app.pixroost.feature.library.ui.component.LibraryFeedFocus
 import app.pixroost.feature.library.ui.component.LibraryFeedGrid
 import app.pixroost.feature.library.ui.component.LibraryFeedHeader
-import app.pixroost.feature.library.ui.component.LibraryGridPresentation
 import app.pixroost.feature.library.ui.component.LibraryTimelineOverlay
-import app.pixroost.feature.library.ui.component.LibraryViewportEffect
-import app.pixroost.feature.library.ui.component.LibraryViewportIndex
 import app.pixroost.feature.library.ui.component.LibraryWindow
 import app.pixroost.feature.library.ui.component.libraryDensityGesture
 import app.pixroost.feature.library.ui.component.libraryDensitySemantics
@@ -53,7 +46,7 @@ fun LibraryScreen(
     onConnect: (() -> Unit)? = null,
     onRefresh: (() -> Unit)? = null,
     onOpen: ((LibraryItem) -> Unit)? = null,
-    onViewport: (LibraryFeedAnchor?) -> Unit = {},
+    onViewport: (LibraryFeedAnchor?, Long) -> Unit = { _, _ -> },
     onSelectDensity: (Int) -> Unit = {},
     windowWidthDp: Dp? = null,
     selectedAssetId: Long? = null,

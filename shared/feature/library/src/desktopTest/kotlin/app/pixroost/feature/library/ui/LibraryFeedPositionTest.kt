@@ -3,6 +3,10 @@ package app.pixroost.feature.library.ui
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -28,16 +32,59 @@ import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.unit.dp
 import app.pixroost.designsystem.theme.PixroostFormFactor
 import app.pixroost.designsystem.theme.PixroostTheme
+import app.pixroost.feature.library.ui.component.LibraryViewportEffect
+import app.pixroost.feature.library.ui.component.LibraryViewportIndex
+import app.pixroost.feature.library.ui.model.LibraryFeedState
 import app.pixroost.library.domain.model.LibraryCursor
 import app.pixroost.library.domain.model.LibraryTimelineEntry
+import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 @OptIn(ExperimentalTestApi::class)
 class LibraryFeedPositionTest {
+    @Test
+    fun layoutChangeUsesTheVisibleKeyInsteadOfAnOldIndex() = runComposeUiTest {
+        lateinit var grid: LazyGridState
+        setContent {
+            grid = rememberLazyGridState(initialFirstVisibleItemIndex = 38)
+            LazyVerticalGrid(GridCells.Fixed(1), Modifier.size(100.dp), state = grid) {
+                items(102, key = { 302L - it }) {
+                    Spacer(Modifier.size(50.dp))
+                }
+            }
+        }
+        runOnIdle {
+            assertEquals(264L, grid.layoutInfo.visibleItemsInfo.first().key)
+            val rebased = FeedTestData.page(null, *LongArray(100) { 264L - it })
+            assertEquals(264L, LibraryViewportIndex(rebased.groups).anchorAt(grid)?.cursor?.assetId)
+            val removed = FeedTestData.page(null, *LongArray(100) { 200L - it })
+            assertNull(LibraryViewportIndex(removed.groups).anchorAt(grid))
+        }
+    }
+
+    @Test
+    fun identicalGroupsStillReportTheNewWindowVersion() = runComposeUiTest {
+        var feed by mutableStateOf(LibraryFeedState(windowVersion = 7))
+        val reports = mutableListOf<Long>()
+        setContent {
+            LibraryViewportEffect(
+                state = feed,
+                grid = rememberLazyGridState(),
+                onViewport = { _, version -> reports.add(version) },
+            )
+        }
+        runOnIdle {
+            assertEquals(listOf(7L), reports)
+            feed = feed.copy(windowVersion = 8)
+        }
+        runOnIdle { assertEquals(listOf(7L, 8L), reports) }
+    }
+
     @Test
     fun `a full inserted page retains the visible asset and pixel offset`() = assertInsertionRetainsViewport(false)
 
@@ -52,14 +99,7 @@ class LibraryFeedPositionTest {
     private fun assertInsertionRetainsViewport(switchSection: Boolean, dateHeader: Boolean = false) = runComposeUiTest {
         val day = if (switchSection) null else FeedTestData.february
         var newest = 300L
-        val data = FakeLibraryFeedDataSource().apply {
-            timeline = listOf(LibraryTimelineEntry(day, newest, LibraryCursor(null, newest)))
-            readPage = { after, _ ->
-                val first = after?.assetId?.minus(1) ?: newest
-                val ids = LongArray(100) { first - it }
-                FeedTestData.page(day, *ids, next = LibraryCursor(null, ids.last()))
-            }
-        }
+        val data = pagedFeed(day) { newest }
         var visible by mutableStateOf(true)
         lateinit var feed: LibraryFeedController
         setContent {
@@ -84,7 +124,8 @@ class LibraryFeedPositionTest {
         val controller = runOnIdle { feed }
         waitUntil { controller.state.value.groups.isNotEmpty() }
         scrollToAnchor(dateHeader)
-        val anchor = runOnIdle { assertNotNull(controller.state.value.anchor) }
+        val previous = runOnIdle { controller.state.value }
+        val anchor = assertNotNull(previous.anchor)
         if (dateHeader) assertTrue(anchor.scrollOffset < 0)
         val tag = "media-${anchor.cursor.assetId}"
         val before = onNodeWithTag(tag, useUnmergedTree = true)
@@ -102,12 +143,27 @@ class LibraryFeedPositionTest {
         waitUntil {
             controller.state.value.groups.firstOrNull()?.items?.firstOrNull()?.assetId == anchor.cursor.assetId
         }
+        if (switchSection) {
+            runOnIdle { controller.updateViewport(null, previous.windowVersion) }
+        }
         runOnIdle { visible = true }
         val after = onNodeWithTag(tag, useUnmergedTree = true).assertIsDisplayed().fetchSemanticsNode().boundsInRoot.top
         assertEquals(before, after, absoluteTolerance = 1f)
         runOnIdle { assertEquals(anchor, controller.state.value.anchor) }
 
+        val rebased = runOnIdle { controller.state.value }
         returnToLatest(controller)
+        runOnIdle { controller.updateViewport(anchor, rebased.windowVersion) }
+        runOnIdle { assertEquals(null, controller.state.value.anchor) }
+    }
+
+    private fun pagedFeed(day: LocalDate?, newest: () -> Long) = FakeLibraryFeedDataSource().apply {
+        timeline = listOf(LibraryTimelineEntry(day, newest(), LibraryCursor(null, newest())))
+        readPage = { after, _ ->
+            val first = after?.assetId?.minus(1) ?: newest()
+            val ids = LongArray(100) { first - it }
+            FeedTestData.page(day, *ids, next = LibraryCursor(null, ids.last()))
+        }
     }
 
     private fun ComposeUiTest.scrollToAnchor(dateHeader: Boolean) {

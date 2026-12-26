@@ -16,12 +16,16 @@ internal class LibraryGridPresentation(
     val density: LibraryGridDensity,
     val phone: Boolean,
     val columns: GridCells,
-    val change: (LibraryGridDensity) -> Unit,
+    private val change: (LibraryGridDensity) -> Unit,
 ) {
+    // Multiple gestures can reach this presentation before the next composition.
+    private var requested = density
+
     fun zoom(inward: Boolean) {
         val step = if (inward) -1 else 1
-        val index = (density.ordinal + step).coerceIn(0, LibraryGridDensity.entries.lastIndex)
-        change(LibraryGridDensity.entries[index])
+        val next = LibraryGridDensity.entries.getOrNull(requested.ordinal + step) ?: return
+        requested = next
+        change(next)
     }
 
     companion object {
@@ -49,11 +53,9 @@ internal class LibraryGridPresentation(
                 }
             }
             return LibraryGridPresentation(density, phone, columns) { selected ->
-                if (selected != density) {
-                    onBeforeChange()
-                    chosen = selected.ordinal
-                    onSelect(selected.columns)
-                }
+                onBeforeChange()
+                chosen = selected.ordinal
+                onSelect(selected.columns)
             }
         }
     }

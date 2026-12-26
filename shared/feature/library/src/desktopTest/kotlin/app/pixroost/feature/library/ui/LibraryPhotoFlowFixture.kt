@@ -118,12 +118,11 @@ internal class LibraryPhotoFlowFixture(private val platform: AppPlatform = AppPl
                             if (liveFeed) live else feed, {}, {}, {}, {}, thumbnail = { _, modifier -> Box(modifier) },
                             onOpen = onOpen, selectedAssetId = selected ?: detailsId,
                             photoOpen = selected != null,
-                            onViewport = {
+                            onViewport = { anchor, version ->
                                 if (liveFeed) {
-                                    feedController.updateViewport(it)
+                                    feedController.updateViewport(anchor, version)
                                 } else {
-                                    feed =
-                                        feed.copy(anchor = it)
+                                    feed = feed.copy(anchor = anchor)
                                 }
                             },
                         )

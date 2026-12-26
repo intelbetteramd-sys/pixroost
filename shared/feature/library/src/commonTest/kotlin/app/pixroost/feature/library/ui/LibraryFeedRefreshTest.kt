@@ -34,7 +34,7 @@ class LibraryFeedRefreshTest {
         controller.selectFilter(filter)
         runCurrent()
         val anchor = LibraryFeedAnchor(LibraryCursor(null, 250), 17)
-        controller.updateViewport(anchor)
+        controller.updateViewport(anchor, controller.state.value.windowVersion)
         runCurrent()
         for (latest in listOf(400L, 500L, 500L)) {
             newest = latest
@@ -53,6 +53,48 @@ class LibraryFeedRefreshTest {
         assertEquals(filter, data.pageCalls.last().query.filter)
         assertFalse(controller.state.value.canReturnToLatest)
         assertNull(controller.state.value.anchor)
+    }
+
+    @Test
+    fun `movement during a displaced window read retains the most recent card`() =
+        verifyMovementDuringRead(returnToTop = false)
+
+    @Test
+    fun `return to top during the follow up read restores the original window`() =
+        verifyMovementDuringRead(returnToTop = true)
+
+    private fun verifyMovementDuringRead(returnToTop: Boolean) = runTest {
+        var newest = 300L
+        val delayed = CompletableDeferred<Unit>()
+        val followUp = CompletableDeferred<Unit>()
+        val data = FakeLibraryFeedDataSource().apply {
+            readPage = { after, _ ->
+                if (after?.assetId == 265L) delayed.await()
+                if (after?.assetId == 289L) followUp.await()
+                val first = after?.assetId?.minus(1) ?: newest
+                FeedTestData.page(null, *LongArray(100) { first - it })
+            }
+        }
+        val controller = LibraryFeedController(data, backgroundScope, TimeZone.UTC)
+        runCurrent()
+        val version = controller.state.value.windowVersion
+        controller.updateViewport(LibraryFeedAnchor(LibraryCursor(null, 264), 3), version)
+        newest = 400L
+        data.invalidations.emit(Unit)
+        runCurrent()
+        assertEquals(265L, data.pageCalls.last().cursor?.assetId)
+        val moved = LibraryFeedAnchor(LibraryCursor(null, 288), 17)
+        controller.updateViewport(moved, version)
+        delayed.complete(Unit)
+        runCurrent()
+        assertEquals(listOf(null, null, 265L, 289L), data.pageCalls.map { it.cursor?.assetId })
+        if (returnToTop) controller.updateViewport(null, version)
+        followUp.complete(Unit)
+        runCurrent()
+        val state = controller.state.value
+        assertEquals(if (returnToTop) null else moved, state.anchor)
+        assertEquals(if (returnToTop) 400L else 288L, state.groups.single().items.first().assetId)
+        assertEquals(if (returnToTop) 5 else 4, data.pageCalls.size)
     }
 
     @Test
@@ -84,7 +126,7 @@ class LibraryFeedRefreshTest {
         val controller = LibraryFeedController(data, backgroundScope, TimeZone.UTC)
         runCurrent()
         val anchor = LibraryFeedAnchor(LibraryCursor(null, 250), 17)
-        controller.updateViewport(anchor)
+        controller.updateViewport(anchor, controller.state.value.windowVersion)
         runCurrent()
         newest = 400
         data.invalidations.emit(Unit)
