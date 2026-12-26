@@ -3,6 +3,9 @@ package app.pixroost.feature.library.ui
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -30,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import app.pixroost.designsystem.theme.PixroostFormFactor
 import app.pixroost.designsystem.theme.PixroostTheme
 import app.pixroost.feature.library.ui.component.LibraryViewportEffect
+import app.pixroost.feature.library.ui.component.LibraryViewportIndex
 import app.pixroost.feature.library.ui.model.LibraryFeedState
 import app.pixroost.library.domain.model.LibraryCursor
 import app.pixroost.library.domain.model.LibraryTimelineEntry
@@ -38,10 +42,31 @@ import kotlinx.datetime.TimeZone
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 @OptIn(ExperimentalTestApi::class)
 class LibraryFeedPositionTest {
+    @Test
+    fun layoutChangeUsesTheVisibleKeyInsteadOfAnOldIndex() = runComposeUiTest {
+        lateinit var grid: LazyGridState
+        setContent {
+            grid = rememberLazyGridState(initialFirstVisibleItemIndex = 38)
+            LazyVerticalGrid(GridCells.Fixed(1), Modifier.size(100.dp), state = grid) {
+                items(102, key = { 302L - it }) {
+                    Spacer(Modifier.size(50.dp))
+                }
+            }
+        }
+        runOnIdle {
+            assertEquals(264L, grid.layoutInfo.visibleItemsInfo.first().key)
+            val rebased = FeedTestData.page(null, *LongArray(100) { 264L - it })
+            assertEquals(264L, LibraryViewportIndex(rebased.groups).anchorAt(grid)?.cursor?.assetId)
+            val removed = FeedTestData.page(null, *LongArray(100) { 200L - it })
+            assertNull(LibraryViewportIndex(removed.groups).anchorAt(grid))
+        }
+    }
+
     @Test
     fun identicalGroupsStillReportTheNewWindowVersion() = runComposeUiTest {
         var feed by mutableStateOf(LibraryFeedState(windowVersion = 7))

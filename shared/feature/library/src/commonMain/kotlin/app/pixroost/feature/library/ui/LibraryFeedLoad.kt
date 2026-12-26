@@ -77,6 +77,6 @@ internal sealed interface LibraryFeedLoad {
             canReturnToLatest = anchored && firstId != timeline.firstOrNull()?.anchorCursor?.assetId,
             anchor = if (reset) null else resolved.state.anchor,
         )
-        resolved.copy(state = loaded)
+        resolved.copy(state = loaded, readFor = current.anchor?.cursor)
     }
 }

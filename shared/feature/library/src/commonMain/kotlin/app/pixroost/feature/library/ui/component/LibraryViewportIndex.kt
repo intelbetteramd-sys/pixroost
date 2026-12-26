@@ -27,7 +27,9 @@ internal class LibraryViewportIndex(groups: List<LibraryDateGroup>) {
             } else {
                 -visible.offset.y
             }
-            byIndex[visible.index]?.let { LibraryFeedAnchor(it, offset) }
+            // The grid may still be displaying the previous layout while a new window is composed.
+            val cursor = byId[visible.key as Long]?.let { byIndex[it] }
+            cursor?.let { LibraryFeedAnchor(it, offset) }
         }
     }
 }

@@ -167,6 +167,7 @@ class LibraryFeedController(
         work = null
         mutableState.value = when (result) {
             is AppResult.Success -> {
+                result.value.followUp(load, state.value, window)?.let { return start(it) }
                 val (loaded, next, loadedWindow) = result.value
                 cursor = next
                 window = loadedWindow

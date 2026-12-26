@@ -56,6 +56,34 @@ class LibraryFeedRefreshTest {
     }
 
     @Test
+    fun `movement during a displaced window read retains the most recent card`() = runTest {
+        var newest = 300L
+        val delayed = CompletableDeferred<Unit>()
+        val data = FakeLibraryFeedDataSource().apply {
+            readPage = { after, _ ->
+                if (after?.assetId == 265L) delayed.await()
+                val first = after?.assetId?.minus(1) ?: newest
+                FeedTestData.page(null, *LongArray(100) { first - it })
+            }
+        }
+        val controller = LibraryFeedController(data, backgroundScope, TimeZone.UTC)
+        runCurrent()
+        val version = controller.state.value.windowVersion
+        controller.updateViewport(LibraryFeedAnchor(LibraryCursor(null, 264), 3), version)
+        newest = 400L
+        data.invalidations.emit(Unit)
+        runCurrent()
+        assertEquals(265L, data.pageCalls.last().cursor?.assetId)
+        val moved = LibraryFeedAnchor(LibraryCursor(null, 288), 17)
+        controller.updateViewport(moved, version)
+        delayed.complete(Unit)
+        runCurrent()
+        assertEquals(moved, controller.state.value.anchor)
+        assertEquals(288L, controller.state.value.groups.single().items.first().assetId)
+        assertEquals(listOf(null, null, 265L, 289L), data.pageCalls.map { it.cursor?.assetId })
+    }
+
+    @Test
     fun `a density selection during a passive refresh remains selected after its result`() = runTest {
         val pending = CompletableDeferred<LibraryPage>()
         val data = FakeLibraryFeedDataSource()
