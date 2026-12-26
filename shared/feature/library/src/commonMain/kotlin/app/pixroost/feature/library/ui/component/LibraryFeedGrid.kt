@@ -4,9 +4,11 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
@@ -61,40 +63,46 @@ internal fun LibraryFeedGrid(
     var headerHeight by remember { mutableIntStateOf(0) }
     val emptyHeight = (viewportHeight - with(LocalDensity.current) { headerHeight.toDp() }).coerceAtLeast(0.dp)
     val loadMore by rememberUpdatedState(onLoadMore)
-    LazyVerticalGrid(
-        columns = columns,
-        modifier = modifier.focusRequester(focus.gridRequester).focusable().testTag("library-grid"),
-        state = grid,
-        contentPadding = contentPadding,
-        horizontalArrangement = gap,
-        verticalArrangement = gap,
-    ) {
-        item(key = LibraryGridConstants.HEADER_KEY, span = { GridItemSpan(maxLineSpan) }) {
-            Box(Modifier.onSizeChanged { headerHeight = it.height }) { header() }
+    Column(modifier) {
+        if (state.groups.isNotEmpty() && state.error != null) {
+            LibraryFeedStatus(state, onRetry, Modifier.heightIn(max = viewportHeight / 2))
         }
-        if (state.loading && state.groups.isEmpty()) {
-            items(LibraryGridConstants.PLACEHOLDERS, contentType = { "placeholder" }) {
-                Spacer(
-                    Modifier.aspectRatio(1f)
-                        .clip(thumbnailShape)
-                        .background(PixroostTokens.colors.line),
-                )
+        LazyVerticalGrid(
+            columns = columns,
+            modifier = Modifier.fillMaxSize().focusRequester(focus.gridRequester).focusable()
+                .testTag("library-grid"),
+            state = grid,
+            contentPadding = contentPadding,
+            horizontalArrangement = gap,
+            verticalArrangement = gap,
+        ) {
+            item(key = LibraryGridConstants.HEADER_KEY, span = { GridItemSpan(maxLineSpan) }) {
+                Box(Modifier.onSizeChanged { headerHeight = it.height }) { header() }
             }
-        }
-        val dateInset = if (contentPadding.calculateLeftPadding(LayoutDirection.Ltr) > 0.dp) {
-            0.dp
-        } else {
-            PixroostSpacing.space16
-        }
-        libraryMediaGroups(state.groups, state.today, dateInset, onOpen, thumbnail, selectedAssetId, focus)
-        item(key = LibraryGridConstants.STATUS_KEY, span = { GridItemSpan(maxLineSpan) }) {
-            if (state.groups.isEmpty() && !state.loading) {
-                emptyContent(Modifier.heightIn(min = emptyHeight))
+            if (state.loading && state.groups.isEmpty()) {
+                items(LibraryGridConstants.PLACEHOLDERS, contentType = { "placeholder" }) {
+                    Spacer(
+                        Modifier.aspectRatio(1f)
+                            .clip(thumbnailShape)
+                            .background(PixroostTokens.colors.line),
+                    )
+                }
+            }
+            val dateInset = if (contentPadding.calculateLeftPadding(LayoutDirection.Ltr) > 0.dp) {
+                0.dp
             } else {
-                LibraryFeedStatus(state, onRetry)
+                PixroostSpacing.space16
             }
-            if (state.hasMore && !state.loading && state.error == null) {
-                LaunchedEffect(state.groups.lastOrNull()?.items?.lastOrNull()?.assetId) { loadMore() }
+            libraryMediaGroups(state.groups, state.today, dateInset, onOpen, thumbnail, selectedAssetId, focus)
+            item(key = LibraryGridConstants.STATUS_KEY, span = { GridItemSpan(maxLineSpan) }) {
+                if (state.groups.isEmpty() && !state.loading) {
+                    emptyContent(Modifier.heightIn(min = emptyHeight))
+                } else if (state.loading) {
+                    LibraryFeedStatus(state, onRetry)
+                }
+                if (state.hasMore && !state.loading && state.error == null) {
+                    LaunchedEffect(state.groups.lastOrNull()?.items?.lastOrNull()?.assetId) { loadMore() }
+                }
             }
         }
     }

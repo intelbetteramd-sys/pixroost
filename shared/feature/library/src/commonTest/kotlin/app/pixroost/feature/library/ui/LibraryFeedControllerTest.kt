@@ -1,11 +1,15 @@
 package app.pixroost.feature.library.ui
 
 import app.pixroost.core.result.UnexpectedError
+import app.pixroost.feature.library.data.LibraryFeedDataSource
 import app.pixroost.library.domain.model.LibraryCursor
 import app.pixroost.library.domain.model.LibraryFilter
 import app.pixroost.library.domain.model.LibraryPage
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.datetime.LocalDate
@@ -23,6 +27,54 @@ import kotlin.test.assertTrue
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class LibraryFeedControllerTest {
+    @Test
+    fun `retry consumes invalidations received before the new read`() = runTest {
+        val data = FakeLibraryFeedDataSource().apply { readPage = { _, _ -> error("Offline") } }
+        val controller = LibraryFeedController(data, backgroundScope, TimeZone.UTC)
+        runCurrent()
+        assertNotNull(controller.state.value.error)
+        data.invalidations.emit(Unit)
+        runCurrent()
+        assertEquals(1, data.pageCalls.size)
+        data.readPage = { _, _ -> FeedTestData.page(null, 42) }
+        repeat(3) { controller.retry() }
+        runCurrent()
+        assertEquals(2, data.pageCalls.size)
+        assertNull(controller.state.value.error)
+        data.invalidations.emit(Unit)
+        runCurrent()
+        assertEquals(3, data.pageCalls.size)
+    }
+
+    @Test
+    fun `a filter change after observer failure reattaches once and keeps future changes`() = runTest {
+        val fake = FakeLibraryFeedDataSource()
+        val ready = CompletableDeferred<Unit>()
+        var attempts = 0
+        val data = object : LibraryFeedDataSource by fake {
+            override fun observeInvalidation(): Flow<Unit> = flow {
+                check(++attempts > 1)
+                ready.await()
+                emitAll(fake.invalidations)
+            }
+        }
+        val controller = LibraryFeedController(data, backgroundScope, TimeZone.UTC)
+        runCurrent()
+        assertNotNull(controller.state.value.error)
+        controller.selectFilter(LibraryFilter.Videos)
+        repeat(3) { controller.retry() }
+        runCurrent()
+        assertEquals(2, attempts)
+        assertTrue(fake.pageCalls.isEmpty())
+        ready.complete(Unit)
+        runCurrent()
+        assertEquals(LibraryFilter.Videos, fake.pageCalls.single().query.filter)
+        assertNull(controller.state.value.error)
+        fake.invalidations.emit(Unit)
+        runCurrent()
+        assertEquals(2, fake.pageCalls.size)
+    }
+
     @Test
     fun returningToLoadedPhotoDropsFailedWindowAndResumesInvalidations() = runTest {
         val data = FakeLibraryFeedDataSource().apply {

@@ -41,6 +41,7 @@ class LibraryFeedController(
     private var failed: LibraryFeedLoad? = null
     private var refreshPending = false
     private var observing = true
+    private var afterSubscribe: LibraryFeedLoad? = null
 
     internal val photos = LibraryFeedPhotos(data) { item ->
         submit {
@@ -70,7 +71,8 @@ class LibraryFeedController(
                     generation++
                     work?.cancel()
                     work = null
-                    failed = null
+                    failed = afterSubscribe
+                    afterSubscribe = null
                     observing = false
                     mutableState.value = state.value.copy(loading = false, error = error)
                 }
@@ -108,13 +110,7 @@ class LibraryFeedController(
     }
 
     fun retry() = submit {
-        if (observing) {
-            failed
-        } else {
-            observing = true
-            observe()
-            null
-        }
+        failed ?: if (!observing) LibraryFeedLoad.Refresh(state.value.filter, window) else null
     }
 
     // Enter the FIFO mutex in call order. A state-only command returns null instead of scheduling a read.
@@ -123,11 +119,16 @@ class LibraryFeedController(
     }
 
     private fun invalidate() {
-        if (work != null || failed != null) {
-            refreshPending = true
-        } else {
-            refreshPending = false
-            start(LibraryFeedLoad.Refresh(state.value.filter, window))
+        val queued = afterSubscribe
+        when {
+            queued != null -> {
+                afterSubscribe = null
+                start(queued)
+            }
+
+            work != null || failed != null -> refreshPending = true
+
+            else -> start(LibraryFeedLoad.Refresh(state.value.filter, window))
         }
     }
 
@@ -155,6 +156,17 @@ class LibraryFeedController(
             anchor = if (reset) null else base.anchor,
             windowVersion = if (reset) base.windowVersion + 1 else base.windowVersion,
         )
+        // The first event of a replacement subscription performs the pending read exactly once.
+        if (!observing || afterSubscribe != null) {
+            afterSubscribe = load
+            if (!observing) {
+                observing = true
+                observe()
+            }
+            return
+        }
+        // A fresh read includes earlier invalidations. An append still needs the old pages refreshed.
+        if (load !is LibraryFeedLoad.Append) refreshPending = false
         work = scope.launch {
             // The request and its anchor are one snapshot. Compare with the live viewport only at publication.
             val result = appCatching { load.read(data, timeZone, base, window) }

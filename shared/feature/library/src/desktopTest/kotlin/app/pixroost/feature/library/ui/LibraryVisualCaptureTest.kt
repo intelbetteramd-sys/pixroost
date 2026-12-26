@@ -9,6 +9,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.v2.runDesktopComposeUiTest
+import app.pixroost.core.result.StorageError
 import app.pixroost.library.domain.model.LibraryFilter
 import app.pixroost.sources.previews.data.PreviewImageLoader
 import app.pixroost.sources.previews.domain.PreviewSourceResolver
@@ -25,6 +26,25 @@ class LibraryVisualCaptureTest {
     @Test
     fun fullApplicationMatrix() {
         (LibraryVisualCases.normal + LibraryVisualCases.states + LibraryVisualCases.videos).forEach(::capture)
+    }
+
+    @Test
+    fun recovery() {
+        LibraryVisualCases.normal.filter { it.width == 360 || it.width == 1280 }.forEach { case ->
+            val failed = case.state.copy(error = StorageError())
+            capture(
+                case.copy(
+                    name = "recovery-empty-${case.name}",
+                    state = failed.copy(groups = emptyList(), timeline = emptyList(), totalCount = 0),
+                    connectionError = StorageError(),
+                ),
+            )
+            if (case.fontScale == 1f || case.width == 1280) {
+                capture(
+                    case.copy(name = "recovery-loaded-${case.name}", state = failed, connectionError = StorageError()),
+                )
+            }
+        }
     }
 
     @Test
