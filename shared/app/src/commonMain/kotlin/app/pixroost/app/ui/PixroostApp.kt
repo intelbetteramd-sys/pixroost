@@ -4,8 +4,13 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -48,12 +53,7 @@ fun PixroostApp(
     // Keep the host and its section state when the window switches navigation layouts.
     val navigationHost = remember(sections, state) {
         movableContentOf { stack: List<AppDestination>, content: @Composable (AppDestination) -> Unit ->
-            AppNavigationHost(
-                sections = sections,
-                backStack = stack,
-                onBack = { state.back() },
-                sectionContent = content,
-            )
+            AppNavigationHost(sections, stack, onBack = { state.back() }, sectionContent = content)
         }
     }
     val actionsHost = remember {
@@ -64,10 +64,11 @@ fun PixroostApp(
 
     val formFactor = if (platform == AppPlatform.Desktop) PixroostFormFactor.Desktop else PixroostFormFactor.Mobile
     PixroostTheme(darkTheme = darkTheme, formFactor = formFactor) {
-        // Measure the usable window once. Moving the navigation host across nested subcompositions
-        // would dispose an open photo when the feed switches to its immersive layout.
+        // Measure safe height here without adding a subcomposition around the movable photo host.
+        // Consume side insets inside each layout so navigation and feed use the same window width.
         val safeArea = if (platform == AppPlatform.Mobile) {
-            Modifier.background(PixroostTokens.colors.background).safeDrawingPadding()
+            Modifier.background(PixroostTokens.colors.background)
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical))
         } else {
             Modifier
         }
@@ -79,7 +80,7 @@ fun PixroostApp(
             val content: @Composable () -> Unit = { navigationHost(backStack, sectionContent) }
             val actions: @Composable () -> Unit = { actionsHost(current, appBarActions) }
             if (current == AppDestination.Feed && immersiveFeed) {
-                Box(Modifier.fillMaxSize()) { content() }
+                Box(Modifier.fillMaxSize().safeDrawingPadding()) { content() }
                 return@BoxWithConstraints
             }
             when (NavigationStyle.forWindow(platform, maxWidth.value.toInt())) {
