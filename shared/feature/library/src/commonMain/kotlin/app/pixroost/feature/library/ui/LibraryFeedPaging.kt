@@ -1,0 +1,101 @@
+package app.pixroost.feature.library.ui
+
+import app.pixroost.feature.library.data.LibraryFeedDataSource
+import app.pixroost.feature.library.ui.model.LibraryFeedAnchor
+import app.pixroost.feature.library.ui.model.LibraryFeedState
+import app.pixroost.library.domain.model.LibraryCursor
+import app.pixroost.library.domain.model.LibraryDateGroup
+import app.pixroost.library.domain.model.LibraryItem
+import app.pixroost.library.domain.model.LibraryPage
+import app.pixroost.library.domain.model.LibraryQuery
+import kotlinx.datetime.TimeZone
+
+/** At most three pages stay in the published grid. Clip only the side opposite the requested edge. */
+internal object LibraryFeedPaging {
+    fun approachingHead(state: LibraryFeedState, anchor: LibraryFeedAnchor?): Boolean {
+        if (!state.canReturnToLatest || state.loading || state.error != null) return false
+        val old = state.anchor?.cursor
+        val current = anchor?.cursor
+        val newer = when {
+            old == null || current == null -> false
+            old.takenAt == current.takenAt -> current.assetId > old.assetId
+            else -> compareValues(current.takenAt, old.takenAt) > 0
+        }
+        return newer && state.groups.asSequence().flatMap { it.items.asSequence() }
+            .take(LibraryFeedWindow.PREPEND_THRESHOLD).any { it.assetId == current?.assetId }
+    }
+
+    suspend fun extend(
+        loaded: LibraryFeedRead,
+        newer: Boolean,
+        data: LibraryFeedDataSource,
+        timeZone: TimeZone,
+    ): LibraryFeedRead {
+        val query = LibraryQuery(loaded.state.filter)
+        val limit = LibraryFeedWindow.PAGE_SIZE
+        val first = loaded.state.groups.firstOrNull()?.items?.firstOrNull()
+        val cursor = (if (newer) first?.cursor() else loaded.next) ?: return loaded
+        return if (newer) {
+            val page = data.getPreviousPage(limit, cursor, timeZone, query)
+            prepend(loaded, page)
+        } else {
+            val page = data.getPage(limit, cursor, timeZone, query)
+            append(loaded, page)
+        }
+    }
+
+    private fun append(loaded: LibraryFeedRead, page: LibraryPage): LibraryFeedRead {
+        val merged = appendLibraryGroups(loaded.state.groups, page.groups)
+        val excess = merged.sumOf { it.items.size } - LibraryFeedWindow.MAX_ITEMS
+        val groups = if (excess > 0) clip(merged, excess, fromStart = true) else merged
+        val start = if (excess > 0) {
+            LibraryFeedWindow.Start.AtAsset(groups.first().items.first().cursor())
+        } else {
+            loaded.window.start
+        }
+        return loaded.copy(
+            state = loaded.state.copy(
+                groups = groups,
+                canReturnToLatest = excess > 0 || loaded.state.canReturnToLatest,
+            ),
+            next = page.nextCursor.takeUnless { it == loaded.next },
+            window = LibraryFeedWindow(start, (loaded.window.pages + 1).coerceAtMost(LibraryFeedWindow.MAX_PAGES)),
+        )
+    }
+
+    private fun prepend(loaded: LibraryFeedRead, page: LibraryPage): LibraryFeedRead {
+        val merged = appendLibraryGroups(page.groups, loaded.state.groups)
+        val excess = merged.sumOf { it.items.size } - LibraryFeedWindow.MAX_ITEMS
+        val groups = if (excess > 0) clip(merged, excess, fromStart = false) else merged
+        val start = if (page.nextCursor == null) {
+            LibraryFeedWindow.Start.Latest
+        } else {
+            LibraryFeedWindow.Start.AtAsset(groups.first().items.first().cursor())
+        }
+        return loaded.copy(
+            state = loaded.state.copy(
+                groups = groups,
+                canReturnToLatest = page.nextCursor != null,
+                startAtMonth = false,
+            ),
+            next = if (excess > 0) groups.last().items.last().cursor() else loaded.next,
+            window = LibraryFeedWindow(start, (loaded.window.pages + 1).coerceAtMost(LibraryFeedWindow.MAX_PAGES)),
+        )
+    }
+
+    private fun clip(groups: List<LibraryDateGroup>, excess: Int, fromStart: Boolean): List<LibraryDateGroup> {
+        var remaining = excess
+        val kept = (if (fromStart) groups else groups.asReversed()).mapNotNull { group ->
+            val count = minOf(remaining, group.items.size)
+            remaining -= count
+            when (count) {
+                0 -> group
+                group.items.size -> null
+                else -> group.copy(items = if (fromStart) group.items.drop(count) else group.items.dropLast(count))
+            }
+        }
+        return if (fromStart) kept else kept.reversed()
+    }
+
+    private fun LibraryItem.cursor() = LibraryCursor(takenAt, assetId)
+}

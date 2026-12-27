@@ -48,6 +48,7 @@ fun LibraryScreen(
     selectedAssetId: Long? = null,
     photoOpen: Boolean = false,
     sourceWarning: String? = null,
+    onLoadNewer: (() -> Unit)? = null,
 ) {
     val grid = rememberLazyGridState()
     val focus = LibraryFeedFocus.rememberFocus(selectedAssetId, grid, state, photoOpen)
@@ -88,6 +89,7 @@ fun LibraryScreen(
             LibraryFeedHeader(
                 state = state,
                 onFilter = onFilter,
+                onLoadNewer = onLoadNewer,
                 isSynchronizing = isSynchronizing,
                 isLimitedAccess = isLimitedAccess,
                 sourceWarning = sourceWarning,

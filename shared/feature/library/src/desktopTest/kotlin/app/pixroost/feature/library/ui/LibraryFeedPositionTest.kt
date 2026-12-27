@@ -68,6 +68,44 @@ class LibraryFeedPositionTest {
     }
 
     @Test
+    fun `newer button reads the adjacent page and keeps older photos reachable`() = runComposeUiTest {
+        val data = pagedFeed(null) { 600L }.apply {
+            readNewer = { before, _ ->
+                val first = before.assetId + 100
+                FeedTestData.page(null, *LongArray(100) { first - it })
+            }
+        }
+        lateinit var feed: LibraryFeedController
+        setContent {
+            val scope = rememberCoroutineScope()
+            val controller = remember(scope) { LibraryFeedController(data, scope, TimeZone.UTC) }
+            SideEffect { feed = controller }
+            PixroostTheme(formFactor = PixroostFormFactor.Mobile) {
+                Box(Modifier.size(360.dp, 600.dp)) {
+                    LibraryFeedRoute(
+                        controller,
+                        thumbnail = { item, modifier -> Spacer(modifier.testTag("media-${item.assetId}")) },
+                        windowWidthDp = 360.dp,
+                    )
+                }
+            }
+        }
+        repeat(3) {
+            runOnIdle { feed.loadMore() }
+            waitForIdle()
+        }
+        val newer = onNodeWithTag("library-newer")
+        newer.assertIsDisplayed().performSemanticsAction(SemanticsActions.RequestFocus)
+        newer.assertIsFocused().performKeyInput { pressKey(Key.Enter) }
+        newer.assertDoesNotExist()
+        onNodeWithTag("media-600", useUnmergedTree = true).assertIsDisplayed()
+        runOnIdle {
+            assertEquals(300, feed.state.value.groups.single().items.size)
+            assertTrue(feed.state.value.hasMore)
+        }
+    }
+
+    @Test
     fun identicalGroupsStillReportTheNewWindowVersion() = runComposeUiTest {
         var feed by mutableStateOf(LibraryFeedState(windowVersion = 7))
         val reports = mutableListOf<Long>()

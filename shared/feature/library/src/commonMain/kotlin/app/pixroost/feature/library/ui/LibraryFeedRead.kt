@@ -16,13 +16,31 @@ internal data class LibraryFeedRead(
         original: LibraryFeedWindow,
     ): LibraryFeedLoad.Refresh? {
         val latest = current.anchor?.cursor
-        if (load !is LibraryFeedLoad.Refresh || load.resetPosition || latest == readFor) return null
-        val available = state.groups.any { group -> group.items.any { it.assetId == latest?.assetId } }
-        return if (available && state.positionVersion == current.positionVersion) {
-            null
-        } else {
-            val start = latest?.let { LibraryFeedWindow.Start.AtAsset(it) } ?: original.start
-            LibraryFeedLoad.Refresh(current.filter, LibraryFeedWindow(start))
+        val available = latest != null && state.groups.any { group ->
+            group.items.any { it.assetId == latest.assetId }
         }
+        if (droppedViewport(load, latest, available, original)) return LibraryFeedLoad.Refresh(current.filter, original)
+        return when {
+            load !is LibraryFeedLoad.Refresh || load.resetPosition || latest == readFor -> null
+
+            available && state.positionVersion == current.positionVersion -> null
+
+            else -> {
+                val start = latest?.let { LibraryFeedWindow.Start.AtAsset(it) } ?: original.start
+                LibraryFeedLoad.Refresh(current.filter, LibraryFeedWindow(start))
+            }
+        }
+    }
+
+    // A fast direction reversal can move the viewport to the page about to be dropped.
+    private fun droppedViewport(
+        load: LibraryFeedLoad,
+        latest: LibraryCursor?,
+        available: Boolean,
+        original: LibraryFeedWindow,
+    ): Boolean {
+        val extending = load is LibraryFeedLoad.Extend || (load is LibraryFeedLoad.Refresh && load.extend != null)
+        val returnedToTop = latest == null && readFor != null && window.start != original.start
+        return extending && (returnedToTop || (latest != null && !available))
     }
 }

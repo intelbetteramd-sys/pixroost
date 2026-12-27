@@ -28,7 +28,7 @@ import kotlin.time.Clock
 class LibraryRepository(private val database: PixroostDatabase, clock: Clock) {
     private val synchronizer = LibrarySynchronizer(LibraryIndex(database), clock)
     private val syncMutex = Mutex()
-    private val feed = LibraryFeed(database)
+    val feed = LibraryFeed(database)
     private val details = LibraryDetails(database)
 
     /** Serializes indexing cycles in this repository. The caller owns the coroutine and source configuration. */
@@ -45,6 +45,14 @@ class LibraryRepository(private val database: PixroostDatabase, clock: Clock) {
         timeZone: TimeZone,
         query: LibraryQuery = LibraryQuery(),
     ): LibraryPage = feed.getPage(pageSize, cursor, timeZone, query)
+
+    /** Reads strictly newer items in feed order. A non-null cursor continues from the first item. */
+    suspend fun getPreviousPage(
+        pageSize: Int,
+        before: LibraryCursor,
+        timeZone: TimeZone,
+        query: LibraryQuery = LibraryQuery(),
+    ): LibraryPage = feed.getPreviousPage(pageSize, before, timeZone, query)
 
     /** Follows the asset's current capture date, falling back to [cursor] if the asset was deleted. */
     fun observePhotoNeighbours(cursor: LibraryCursor, query: LibraryQuery): Flow<LibraryPhotoNeighbours> =
