@@ -105,6 +105,9 @@ internal class NioFolderFiles(
         readerContext: CoroutineContext,
     ): RawSource = originals.open(ref, maxBytes, rootIdentity, readerContext)
 
+    override suspend fun <T> withVideo(ref: RemoteRef, rootIdentity: String, use: suspend (FolderVideo) -> T): T =
+        NioFolderVideos(root, content).withVideo(ref, rootIdentity, use)
+
     override suspend fun validatePreview(ref: RemoteRef, rootIdentity: String): RemoteRef =
         previews.validate(ref, rootIdentity)
 

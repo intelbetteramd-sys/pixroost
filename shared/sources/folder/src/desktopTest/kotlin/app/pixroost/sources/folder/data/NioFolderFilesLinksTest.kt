@@ -4,6 +4,7 @@ import app.pixroost.sources.api.domain.model.InventoryCoverage
 import app.pixroost.sources.api.domain.model.RemoteRef
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.test.runTest
+import java.io.IOException
 import java.nio.file.FileSystemException
 import java.nio.file.Files
 import java.nio.file.NoSuchFileException
@@ -57,6 +58,9 @@ class NioFolderFilesLinksTest {
             Files.createDirectory(fixture.outside.resolve("nested"))
 
             assertLinksAreExcluded(fixture, directoryLink)
+            val videoLink = fixture.root.resolve("link.mp4")
+            Files.createSymbolicLink(videoLink, outsideImage)
+            assertVideoLinkExcluded(fixture, videoLink)
             assertEquals(InventoryCoverage.COMPLETE, NioFolderFiles(1, fixture.root).scan().coverage)
             assertFailsWith<NoSuchFileException> {
                 NioFolderFiles(1, fixture.root).open(RemoteRef(1, fileLink.fileName.toString()))
@@ -101,6 +105,17 @@ class NioFolderFilesLinksTest {
         assertFailsWith<NoSuchFileException> { NioFolderFiles(1, link).scan() }
         assertFailsWith<NoSuchFileException> { NioFolderFiles(1, link.resolve("nested")).scan() }
         assertEquals("private", Files.readString(fixture.outside.resolve("private.jpg")))
+        Files.writeString(fixture.outside.resolve("private.mp4"), "private")
+        assertVideoLinkExcluded(fixture, link.resolve("private.mp4"))
+    }
+
+    private suspend fun assertVideoLinkExcluded(fixture: FolderFixture, path: Path) {
+        val files = NioFolderFiles(1, fixture.root)
+        val ref = RemoteRef(1, fixture.root.relativize(path).toString(), "pinned:must-not-open")
+        val identity = assertNotNull(files.rootIdentity())
+        assertFailsWith<IOException> {
+            files.withVideo(ref, identity) { error("Linked file reached the video consumer") }
+        }
     }
 
     private fun tryLink(create: () -> Path): Boolean = try {
