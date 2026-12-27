@@ -6,6 +6,7 @@
     <string name="feed_add_folder">Добавить папку</string>
     <string name="feed_open_settings">Открыть настройки</string>
     <string name="feed_refresh">Обновить</string>
+    <string name="feed_older">Более ранние</string>
     <string name="feed_newer">Более новые</string>
     <string name="feed_to_latest">К началу ленты</string>
     <string name="feed_syncing">Обновляем ленту…</string>

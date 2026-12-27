@@ -8,6 +8,7 @@ internal data class LibraryFeedRead(
     val next: LibraryCursor?,
     val window: LibraryFeedWindow,
     val readFor: LibraryCursor? = null,
+    val version: LibraryFeedVersion? = null,
 ) {
     /** Called under the controller mutex. The user can scroll while a displaced page is being read. */
     fun followUp(
@@ -39,8 +40,12 @@ internal data class LibraryFeedRead(
         available: Boolean,
         original: LibraryFeedWindow,
     ): Boolean {
-        val extending = load is LibraryFeedLoad.Extend || (load is LibraryFeedLoad.Refresh && load.extend != null)
-        val returnedToTop = latest == null && readFor != null && window.start != original.start
-        return extending && (returnedToTop || (latest != null && !available))
+        val extension = when (load) {
+            is LibraryFeedLoad.Extend -> load
+            is LibraryFeedLoad.Refresh -> load.extend
+            is LibraryFeedLoad.Seek -> null
+        } ?: return false
+        val returnedToTop = latest == null && extension.origin != null && window.start != original.start
+        return returnedToTop || (latest != null && latest != extension.origin && !available)
     }
 }

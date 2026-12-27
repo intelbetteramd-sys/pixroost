@@ -11,6 +11,9 @@ import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
 
 interface LibraryFeedDataSource {
+    /** Read inside readSnapshot. Sources without a durable index rely on invalidation events. */
+    suspend fun revision(): Long = 0
+
     /** Discard this view on invalidation, explicit refresh or filter change. */
     fun forVersion(): LibraryFeedDataSource = this
 

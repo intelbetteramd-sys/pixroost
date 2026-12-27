@@ -16,10 +16,14 @@ internal sealed interface LibraryFeedLoad {
         val extend: Extend? = null,
     ) : LibraryFeedLoad
     data class Seek(val monthStart: LocalDate?) : LibraryFeedLoad
-    data class Extend(val newer: Boolean, val next: LibraryCursor?) : LibraryFeedLoad
+    data class Extend(val newer: Boolean, val next: LibraryCursor?, val origin: LibraryCursor?) : LibraryFeedLoad
 
-    fun revalidate(state: LibraryFeedState, window: LibraryFeedWindow): LibraryFeedLoad =
-        if (this is Extend) Refresh(state.filter, window, extend = this) else this
+    fun revalidate(state: LibraryFeedState, window: LibraryFeedWindow): LibraryFeedLoad = if (this is Extend) {
+        val returnedToTop = origin != null && state.anchor == null
+        Refresh(state.filter, window, extend = takeUnless { returnedToTop })
+    } else {
+        this
+    }
 
     suspend fun read(
         data: LibraryFeedDataSource,

@@ -18,6 +18,8 @@ class RepositoryLibraryFeedDataSource private constructor(
 ) : LibraryFeedDataSource {
     constructor(repository: LibraryRepository) : this(repository, repository.feed)
 
+    override suspend fun revision(): Long = repository.feedRevision()
+
     override fun forVersion(): LibraryFeedDataSource = RepositoryLibraryFeedDataSource(repository, feed.forVersion())
 
     override suspend fun <T> readSnapshot(block: suspend () -> T): T = feed.readSnapshot(block)

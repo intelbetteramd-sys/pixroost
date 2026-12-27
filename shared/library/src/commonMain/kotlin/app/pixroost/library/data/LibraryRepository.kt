@@ -31,6 +31,9 @@ class LibraryRepository(private val database: PixroostDatabase, clock: Clock) {
     val feed = LibraryFeed(database)
     private val details = LibraryDetails(database)
 
+    /** Call within the same feed snapshot as the rows that use its cached summaries. */
+    suspend fun feedRevision(): Long = database.assetFeedDao().revision()
+
     /** Serializes indexing cycles in this repository. The caller owns the coroutine and source configuration. */
     suspend fun synchronize(source: MediaSource): AppResult<Unit> =
         syncMutex.withLock { synchronizer.synchronize(source) }

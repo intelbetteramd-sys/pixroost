@@ -13,11 +13,9 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -62,7 +60,6 @@ internal fun LibraryFeedGrid(
     val thumbnailShape = libraryThumbnailShape()
     var headerHeight by remember { mutableIntStateOf(0) }
     val emptyHeight = (viewportHeight - with(LocalDensity.current) { headerHeight.toDp() }).coerceAtLeast(0.dp)
-    val loadMore by rememberUpdatedState(onLoadMore)
     LibraryFeedViewport(state, grid, onRetry, onJumpMonth, viewportHeight, modifier) {
         LazyVerticalGrid(
             columns = presentation.columns,
@@ -101,7 +98,7 @@ internal fun LibraryFeedGrid(
                     LibraryFeedStatus(state, onRetry)
                 }
                 if (state.hasMore && !state.loading && state.error == null) {
-                    LaunchedEffect(state.groups.lastOrNull()?.items?.lastOrNull()?.assetId) { loadMore() }
+                    LibraryFeedContinuation(state, onLoadMore)
                 }
             }
         }

@@ -100,6 +100,32 @@ class LibraryBoundedWindowTest {
         assertTrue(599L in feed.ids())
     }
 
+    @Test
+    fun `returning to the top during an invalidated append keeps the first page`() = runTest {
+        val source = pages()
+        val feed = LibraryFeedController(source, backgroundScope, TimeZone.UTC)
+        runCurrent()
+        repeat(2) {
+            feed.loadMore()
+            runCurrent()
+        }
+        feed.move(310)
+        val gate = CompletableDeferred<LibraryPage>()
+        val read = source.readPage
+        source.readPage = { _, _ -> gate.await() }
+        feed.loadMore()
+        runCurrent()
+        feed.updateViewport(null, feed.state.value.windowVersion)
+        source.invalidations.emit(Unit)
+        runCurrent()
+        source.readPage = read
+        gate.complete(page(300))
+        runCurrent()
+        assertEquals((600L downTo 301L).toList(), feed.ids())
+        assertNull(feed.state.value.anchor)
+        assertFalse(feed.state.value.canReturnToLatest)
+    }
+
     private fun pages() = FakeLibraryFeedDataSource().apply {
         readPage = { after, _ -> page(after?.assetId?.minus(1) ?: 600L) }
         readNewer = { before, query ->

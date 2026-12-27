@@ -23,6 +23,7 @@ import app.pixroost.database.entity.AssetEntity
 import app.pixroost.database.entity.CleanupActionEntity
 import app.pixroost.database.entity.ConnectionLogEntity
 import app.pixroost.database.entity.DeviceEntity
+import app.pixroost.database.entity.FeedRevisionEntity
 import app.pixroost.database.entity.InstanceEntity
 import app.pixroost.database.entity.PhashBandEntity
 import app.pixroost.database.entity.SimilarGroupEntity
@@ -41,6 +42,7 @@ import app.pixroost.database.entity.YandexSharedRootEntity
 @Database(
     entities = [
         SourceEntity::class,
+        FeedRevisionEntity::class,
         AssetEntity::class,
         InstanceEntity::class,
         YandexSharedRootEntity::class,

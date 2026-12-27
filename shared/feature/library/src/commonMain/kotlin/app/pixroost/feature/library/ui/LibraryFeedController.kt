@@ -39,7 +39,7 @@ class LibraryFeedController(
     private var inFlight: LibraryFeedLoad? = null
     private var cursor: LibraryCursor? = null
     private var window = LibraryFeedWindow()
-    private var reader = data
+    private var version: LibraryFeedVersion? = null
     private var failed: LibraryFeedLoad? = null
     private var refreshPending = false
     private var observing = true
@@ -95,7 +95,15 @@ class LibraryFeedController(
         val current = state.value
         if (windowVersion != current.windowVersion) return@submit null
         mutableState.value = current.copy(anchor = anchor)
-        if (LibraryFeedPaging.approachingHead(current, anchor)) LibraryFeedLoad.Extend(true, cursor) else null
+        if (LibraryFeedPaging.approachingHead(
+                current,
+                anchor,
+            )
+        ) {
+            LibraryFeedLoad.Extend(true, cursor, anchor?.cursor)
+        } else {
+            null
+        }
     }
 
     fun selectDensity(columns: Int) {
@@ -112,7 +120,13 @@ class LibraryFeedController(
     fun loadMore(newer: Boolean = false) = submit {
         val current = state.value
         val available = if (newer) current.canReturnToLatest else cursor != null
-        if (available && !current.loading && current.error == null) LibraryFeedLoad.Extend(newer, cursor) else null
+        if (available && !current.loading &&
+            current.error == null
+        ) {
+            LibraryFeedLoad.Extend(newer, cursor, current.anchor?.cursor)
+        } else {
+            null
+        }
     }
 
     fun retry() = submit {
@@ -177,17 +191,14 @@ class LibraryFeedController(
             }
             return
         }
-        if (load !is LibraryFeedLoad.Extend) {
-            reader = data.forVersion()
-            refreshPending = false
-        }
-        val version = reader
+        if (load !is LibraryFeedLoad.Extend) refreshPending = false
+        val published = version
         val previous = window
         inFlight = load
         work = scope.launch {
             // The request and its anchor are one snapshot. Compare with the live viewport only at publication.
             val result = appCatching {
-                version.readSnapshot { load.read(version, timeZone, base, previous) }
+                LibraryFeedVersion.read(data, published, load, timeZone, base, previous)
             }
             mutex.withLock {
                 if (generation == token) finish(load, result)
@@ -204,6 +215,7 @@ class LibraryFeedController(
                 if (refreshPending) return start(load.revalidate(state.value, window))
                 result.value.followUp(load, state.value, window)?.let { return start(it) }
                 val (loaded, next, loadedWindow) = result.value
+                version = result.value.version
                 cursor = next
                 window = loadedWindow
                 val current = state.value

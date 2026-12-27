@@ -24,11 +24,13 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.runComposeUiTest
+import androidx.compose.ui.test.v2.runDesktopComposeUiTest
 import androidx.compose.ui.unit.dp
 import app.pixroost.designsystem.theme.PixroostFormFactor
 import app.pixroost.designsystem.theme.PixroostTheme
@@ -104,6 +106,29 @@ class LibraryFeedPositionTest {
             assertTrue(feed.state.value.hasMore)
         }
     }
+
+    @Test
+    fun `a very tall grid waits for an explicit action before discarding visible items`() =
+        runDesktopComposeUiTest(width = 3840, height = 2160) {
+            val data = pagedFeed(null) { 600L }
+            lateinit var feed: LibraryFeedController
+            setContent {
+                val scope = rememberCoroutineScope()
+                feed = remember(scope) { LibraryFeedController(data, scope, TimeZone.UTC) }
+                PixroostTheme(formFactor = PixroostFormFactor.Desktop) {
+                    LibraryFeedRoute(
+                        feed,
+                        thumbnail = { item, modifier -> Spacer(modifier.testTag("media-${item.assetId}")) },
+                    )
+                }
+            }
+            onNodeWithTag("library-older").assertIsDisplayed()
+            onNodeWithTag("media-600", useUnmergedTree = true).assertIsDisplayed()
+            runOnIdle { assertEquals(3, data.pageCalls.size) }
+            onNodeWithTag("library-older").performClick()
+            onNodeWithTag("media-500", useUnmergedTree = true).assertIsDisplayed()
+            runOnIdle { assertEquals(4, data.pageCalls.size) }
+        }
 
     @Test
     fun identicalGroupsStillReportTheNewWindowVersion() = runComposeUiTest {
