@@ -153,6 +153,42 @@ class LibraryBoundedWindowTest {
         assertEquals((499L downTo 200L).toList(), feed.ids())
     }
 
+    @Test
+    fun `automatic prepend cannot evict the anchor after hidden photos become accessible`() = runTest {
+        val gate = CompletableDeferred<LibraryPage>()
+        var hidden = true
+        var requests = 0
+        val source = FakeLibraryFeedDataSource().apply {
+            readPage = { after, _ ->
+                val first = after?.assetId?.minus(1) ?: 800L
+                val ids = (first downTo 1).filterNot { hidden && it in 491L..690L }.take(100)
+                FeedTestData.page(null, *ids.toLongArray(), next = LibraryCursor(null, ids.last()))
+            }
+            readNewer = { _, _ ->
+                requests++
+                gate.await()
+            }
+        }
+        val feed = LibraryFeedController(source, backgroundScope, TimeZone.UTC)
+        runCurrent()
+        repeat(3) {
+            feed.loadMore()
+            runCurrent()
+        }
+        feed.move(380)
+        feed.move(490)
+        runCurrent()
+        assertEquals(1, requests)
+        hidden = false
+        source.invalidations.emit(Unit)
+        runCurrent()
+        gate.complete(page(800))
+        runCurrent()
+        assertEquals(1, requests)
+        assertEquals((700L downTo 401L).toList(), feed.ids())
+        assertEquals(490L, feed.state.value.anchor?.cursor?.assetId)
+    }
+
     private fun pages() = FakeLibraryFeedDataSource().apply {
         readPage = { after, _ -> page(after?.assetId?.minus(1) ?: 600L) }
         readNewer = { before, query ->

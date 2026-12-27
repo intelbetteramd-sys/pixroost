@@ -32,8 +32,17 @@ internal object LibraryFeedPaging {
             old.takenAt == current.takenAt -> current.assetId > old.assetId
             else -> compareValues(current.takenAt, old.takenAt) > 0
         }
-        return newer && state.groups.asSequence().flatMap { it.items.asSequence() }
-            .take(LibraryFeedWindow.PREPEND_THRESHOLD).any { it.assetId == current?.assetId }
+        return newer && nearHead(state, current)
+    }
+
+    private fun nearHead(state: LibraryFeedState, cursor: LibraryCursor?): Boolean =
+        state.canReturnToLatest && state.groups.asSequence().flatMap { it.items.asSequence() }
+            .take(LibraryFeedWindow.PREPEND_THRESHOLD).any { it.assetId == cursor?.assetId }
+
+    private fun canExtend(state: LibraryFeedState, request: LibraryFeedLoad.Extend): Boolean = when {
+        !request.automatic -> true
+        request.newer -> nearHead(state, state.anchor?.cursor)
+        else -> canAutoAppend(state)
     }
 
     suspend fun extend(
@@ -43,7 +52,7 @@ internal object LibraryFeedPaging {
         timeZone: TimeZone,
     ): LibraryFeedRead {
         val newer = request.newer
-        if (!newer && request.automatic && !canAutoAppend(loaded.state)) return loaded
+        if (!canExtend(loaded.state, request)) return loaded
         val query = LibraryQuery(loaded.state.filter)
         val limit = LibraryFeedWindow.PAGE_SIZE
         val first = loaded.state.groups.firstOrNull()?.items?.firstOrNull()
