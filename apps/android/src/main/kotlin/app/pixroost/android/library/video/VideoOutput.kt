@@ -5,8 +5,12 @@ import app.pixroost.core.result.AppResult
 import app.pixroost.core.result.appCatching
 import app.pixroost.feature.library.ui.model.LibraryVideoFailure
 import app.pixroost.feature.library.ui.model.LibraryVideoState
+import app.pixroost.library.domain.model.LibraryItem
 import app.pixroost.library.domain.model.LibraryOriginal
+import app.pixroost.sources.api.domain.model.MediaType
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
@@ -25,6 +29,20 @@ internal class VideoOutput(
 
     fun invalidate() = monitor.invalidate()
 
+    /** Stop before collectLatest waits for a cancelled provider call, even if the new candidate is absent. */
+    fun replace(item: LibraryItem, original: LibraryOriginal?, previous: LibraryOriginal?): LibraryOriginal? {
+        release()
+        val candidate = original?.takeIf { it.assetId == item.assetId && it.type == MediaType.VIDEO }
+        val resume = candidate != null && previous?.ref == candidate.ref
+        state.value = LibraryVideoState(
+            selectedItem = item,
+            loading = candidate != null,
+            positionMs = if (resume) state.value.positionMs else 0L,
+            failure = if (candidate == null) source.missingFailure() else null,
+        )
+        return candidate
+    }
+
     fun release() {
         output.value = null
         val current = lease
@@ -40,10 +58,11 @@ internal class VideoOutput(
             val result = withContext(io) {
                 source.open(original).also { if (it is AppResult.Success) owned = it.value }
             }
+            currentCoroutineContext().ensureActive()
             val blocked = source.accessFailure()
             val failure = when {
                 blocked != null -> blocked
-                result is AppResult.Failure -> GalleryVideoSource.failure(result.error)
+                result is AppResult.Failure -> source.failure(result.error)
                 else -> null
             }
             if (failure != null) {

@@ -33,14 +33,18 @@ internal class VideoMonitor(private val source: VideoSource, private val io: Cor
             val verify = changed || checked.elapsedNow().inWholeMilliseconds >= VideoConstants.VALIDATION_MS
             val access = source.accessFailure() ?: if (verify) withContext(io) { source.validate(original) } else null
             if (verify) checked = TimeSource.Monotonic.markNow()
-            val next = player.snapshot(state.value)
+            currentCoroutineContext().ensureActive()
+            var next = player.snapshot(state.value)
             val failure = access ?: next.failure
             if (failure != null) {
                 state.value = LibraryVideoState(selectedItem = next.selectedItem, failure = failure)
                 return
             }
             if (restore > 0 && !next.loading) {
-                if (next.seekable) player.seek(restore)
+                if (next.seekable) {
+                    player.seek(restore)
+                    next = player.snapshot(next)
+                }
                 restore = 0
             }
             state.value = if (restore > 0) next.copy(positionMs = restore) else next

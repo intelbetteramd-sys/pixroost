@@ -4,11 +4,8 @@ import android.content.Context
 import android.os.ParcelFileDescriptor
 import app.pixroost.android.library.GalleryOriginalPermission
 import app.pixroost.app.library.LibraryConnections
-import app.pixroost.core.result.AppError
 import app.pixroost.core.result.AppResult
 import app.pixroost.core.result.NotFoundError
-import app.pixroost.core.result.PermissionDeniedError
-import app.pixroost.core.result.UnsupportedOperationError
 import app.pixroost.core.result.errorOrNull
 import app.pixroost.feature.library.ui.model.LibraryVideoFailure
 import app.pixroost.library.domain.model.LibraryOriginal
@@ -37,16 +34,9 @@ internal class GalleryVideoSource(private val context: Context, private val conn
 
     override suspend fun validate(original: LibraryOriginal): LibraryVideoFailure? {
         val source = connections.resolver.resolve(original.ref.sourceId) as? GalleryMediaSource
-            ?: return LibraryVideoFailure.MISSING
+            ?: return missingFailure()
         return source.validatePreview(original.ref).errorOrNull()?.let(::failure)
     }
 
-    companion object {
-        fun failure(error: AppError) = when (error) {
-            is PermissionDeniedError -> LibraryVideoFailure.ACCESS
-            is NotFoundError -> LibraryVideoFailure.MISSING
-            is UnsupportedOperationError -> LibraryVideoFailure.UNSUPPORTED
-            else -> LibraryVideoFailure.PLAYBACK
-        }
-    }
+    override fun hasFullVideoAccess() = MediaStoreAccess.current(context).videos
 }

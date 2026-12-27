@@ -16,8 +16,8 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 /** Activity-scoped, confined to the main looper. Neither a surface nor a playing engine survives onPause. */
 internal class VideoSession(
@@ -92,10 +92,15 @@ internal class VideoSession(
         if (item != null && foreground && failure == null) {
             observation = scope.launch {
                 val result = appCatching {
-                    source.observe(item.assetId).collectLatest { original ->
-                        currentCoroutineContext().ensureActive()
-                        playSelection(item, original)
-                    }
+                    source.observe(item.assetId)
+                        .map { original ->
+                            currentCoroutineContext().ensureActive()
+                            output.replace(item, original, previous)
+                        }
+                        .collectLatest { original ->
+                            currentCoroutineContext().ensureActive()
+                            if (original != null) playSelection(original)
+                        }
                 }
                 currentCoroutineContext().ensureActive()
                 if (result is AppResult.Failure) {
@@ -105,15 +110,10 @@ internal class VideoSession(
         }
     }
 
-    private suspend fun playSelection(item: LibraryItem, original: LibraryOriginal?) {
-        val loading = LibraryVideoState(selectedItem = item, loading = true)
-        if (original == null || original.assetId != item.assetId || original.type != MediaType.VIDEO) {
-            mutableState.value = loading.copy(loading = false, failure = LibraryVideoFailure.MISSING)
-            return
-        }
-        val position = if (previous?.ref == original.ref) state.value.positionMs else 0L
+    private suspend fun playSelection(original: LibraryOriginal) {
+        val position = state.value.positionMs
         previous = original
-        val preparing = loading.copy(fileName = original.fileName, positionMs = position)
+        val preparing = state.value.copy(fileName = original.fileName)
         mutableState.value = preparing
         if (output.prepare(original, position, preferSoftware = false)) {
             currentCoroutineContext().ensureActive()

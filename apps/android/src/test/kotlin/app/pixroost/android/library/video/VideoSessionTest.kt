@@ -47,6 +47,10 @@ class VideoSessionTest {
         assertClosed()
         session.setForeground(true)
         runCurrent()
+        assertEquals(5_000L, session.state.value.positionMs)
+        session.setForeground(false)
+        session.setForeground(true)
+        runCurrent()
         val next = players.last()
         assertFalse(next.running)
         assertEquals(5_000L, next.position)
@@ -146,6 +150,52 @@ class VideoSessionTest {
         assertEquals(listOf(false, true), attempts)
         assertFalse(session.state.value.playing)
         assertEquals(LibraryVideoFailure.PLAYBACK, session.state.value.failure)
+        assertClosed()
+        session.close()
+    }
+
+    @Test
+    fun `losing a candidate stops playback before a slow provider returns`() = runTest {
+        val delayed = CompletableDeferred<Unit>()
+        val validating = CompletableDeferred<Unit>()
+        source.beforeValidate = {
+            validating.complete(Unit)
+            withContext(NonCancellable) { delayed.await() }
+        }
+        val session = open()
+        session.toggle()
+        session.recheck()
+        try {
+            runCurrent()
+            assertTrue(validating.isCompleted)
+            source.original.value = null
+            runCurrent()
+            assertFalse(players.single().running)
+            assertNull(session.engine.value)
+            assertEquals(LibraryVideoFailure.MISSING, session.state.value.failure)
+            assertClosed()
+        } finally {
+            delayed.complete(Unit)
+        }
+        runCurrent()
+        assertEquals(LibraryVideoFailure.MISSING, session.state.value.failure)
+        session.close()
+        assertClosed()
+    }
+
+    @Test
+    fun `deselecting a video keeps the settings action through provider and index updates`() = runTest {
+        source.fullAccess = false
+        val session = open()
+        session.toggle()
+        source.missing = true
+        session.recheck()
+        runCurrent()
+        assertEquals(LibraryVideoFailure.ACCESS, session.state.value.failure)
+        assertClosed()
+        source.original.value = null
+        runCurrent()
+        assertEquals(LibraryVideoFailure.ACCESS, session.state.value.failure)
         assertClosed()
         session.close()
     }

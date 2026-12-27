@@ -2,6 +2,7 @@ package app.pixroost.android.library.video
 
 import android.os.ParcelFileDescriptor
 import app.pixroost.core.result.AppResult
+import app.pixroost.core.result.NotFoundError
 import app.pixroost.feature.library.ui.model.LibraryVideoFailure
 import app.pixroost.library.domain.model.LibraryItem
 import app.pixroost.library.domain.model.LibraryOriginal
@@ -19,9 +20,14 @@ internal class VideoTestSource : VideoSource {
     val original = MutableStateFlow<LibraryOriginal?>(LibraryOriginal(1L, item.bestCopy, item.type, "video.mp4"))
     var denied: LibraryVideoFailure? = null
     var lost: LibraryVideoFailure? = null
+    var fullAccess = true
+    var missing = false
+    var beforeValidate: suspend () -> Unit = {}
     var beforeOpen: suspend () -> Unit = {}
 
     override fun observe(assetId: Long) = original
+
+    override fun hasFullVideoAccess() = fullAccess
 
     override fun accessFailure() = denied
 
@@ -32,5 +38,8 @@ internal class VideoTestSource : VideoSource {
         return AppResult.Success(handle)
     }
 
-    override suspend fun validate(original: LibraryOriginal) = lost
+    override suspend fun validate(original: LibraryOriginal): LibraryVideoFailure? {
+        beforeValidate()
+        return if (missing) failure(NotFoundError()) else lost
+    }
 }
