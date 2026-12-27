@@ -43,9 +43,10 @@ def run(args, work):
     classes = work / "child"
     provider = work / "parent"
     for folder, sources in [(classes, ["DecoderProbe.java", "IsolationChecks.java"]),
-                            (provider, ["SyncProbe.java", "AudioSink.java"])]:
+                            (provider, ["SyncProbe.java", "AudioSink.java", "AudioSinkTest.java"])]:
         folder.mkdir()
         sp.run([javac, "--release", "25", "-d", folder, *(HERE / s for s in sources)], check=True, timeout=45)
+    sp.run([java, "-cp", provider, "AudioSinkTest"], check=True, timeout=10)
     generate(args.ffmpeg, clip, args.full_hd)
     if WINDOWS:
         import windows as backend

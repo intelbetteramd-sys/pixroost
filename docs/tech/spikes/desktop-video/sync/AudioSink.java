@@ -6,38 +6,48 @@ final class AudioSink implements AutoCloseable {
     private static final int RATE = 48000;
     private static final long MILLION = 1_000_000;
     private static final int LIMIT = 80;
-    private final SourceDataLine line;
+    private final boolean hardware;
+    private SourceDataLine line;
     private final Thread worker;
     private final Deque<Packet> pending = new ArrayDeque<>();
-    private final Deque<Long> submitted = new ArrayDeque<>();
+    private final Deque<Submission> submitted = new ArrayDeque<>();
     private final List<Hit> hits = new ArrayList<>();
     private long pausedAt;
     private long sent;
-    private int peak, skipped;
+    private int peak, skipped, counterCorrections;
+    private long observed;
     private int epoch;
     private boolean closed;
     private boolean wasHigh;
     private Throwable error;
 
-    private record Packet(int count, long due, int onset) {}
-    private final Deque<Integer> pendingIds = new ArrayDeque<>();
-    private final List<Integer> ids = new ArrayList<>();
+    // Presentation may precede the packet containing the rest of the ID. Keep one identity per onset.
+    private static final class Pulse { int id = -1; }
+    private record Packet(int count, long due, int onset, Pulse pulse) {}
+    private record Submission(long frame, Pulse pulse) {}
+    private Pulse current;
     private int inPulse;
     private long rightSum;
-    synchronized List<Integer> ids() { return List.copyOf(ids); }
-    record Hit(int epoch, long time) {}
+    synchronized List<Integer> ids() { return hits.stream().map(hit -> hit.pulse.id).toList(); }
+    record Hit(int epoch, long time, Pulse pulse) {}
 
     AudioSink(boolean hardware) throws LineUnavailableException {
-        if (hardware) {
-            var format = new AudioFormat(RATE, 16, 2, true, false);
-            line = AudioSystem.getSourceDataLine(format);
-            line.open(format, RATE / 10 * 4);
-            line.start();
-        } else line = null;
+        this.hardware = hardware;
+        if (hardware) startLine();
         worker = Thread.ofPlatform().daemon().name("silent-output").start(this::run);
     }
 
+    private void startLine() throws LineUnavailableException {
+        var format = new AudioFormat(RATE, 16, 2, true, false);
+        line = AudioSystem.getSourceDataLine(format);
+        line.open(format, RATE / 10 * 4);
+        line.start();
+        sent = 0;
+        observed = 0;
+    }
+
     synchronized void enqueue(byte[] audio, long due) {
+        if (error != null) throw new IllegalStateException("Output stopped", error);
         if (closed || pending.size() >= LIMIT) throw new IllegalStateException("PCM queue overflow");
         int onset = -1;
         for (int i = 0; i < audio.length; i += 4) {
@@ -46,17 +56,18 @@ final class AudioSink implements AutoCloseable {
             if (high && !wasHigh) {
                 if (onset >= 0) throw new IllegalStateException("Split audio marker");
                 onset = i / 4;
+                current = new Pulse();
                 inPulse = 0;
                 rightSum = 0;
             }
             if (high) {
                 // Decode the ID from the right-channel plateau, away from the AAC transient.
                 if (inPulse >= 240 && inPulse < 720) rightSum += (short)((audio[i + 2] & 255) | audio[i + 3] << 8);
-                if (++inPulse == 720) pendingIds.add((int)Math.round(rightSum * 20.0 / (480 * 32768)) - 1);
+                if (++inPulse == 720) current.id = (int)Math.round(rightSum * 20.0 / (480 * 32768)) - 1;
             }
             wasHigh = high;
         }
-        pending.addLast(new Packet(audio.length / 4, due, onset));
+        pending.addLast(new Packet(audio.length / 4, due, onset, current));
         peak = Math.max(peak, pending.size());
         notifyAll();
     }
@@ -72,7 +83,7 @@ final class AudioSink implements AutoCloseable {
         long shift = System.nanoTime() - pausedAt;
         for (int i = pending.size(); i > 0; i--) {
             Packet p = pending.removeFirst();
-            pending.addLast(new Packet(p.count, p.due + shift, p.onset));
+            pending.addLast(new Packet(p.count, p.due + shift, p.onset, p.pulse));
         }
         pausedAt = 0;
         if (line != null) line.start();
@@ -82,14 +93,15 @@ final class AudioSink implements AutoCloseable {
     synchronized void flush() {
         pending.clear();
         submitted.clear();
-        pendingIds.clear();
+        current = null;
         wasHigh = false;
         epoch++;
         if (line != null) {
             line.stop();
             line.flush();
-            sent = line.getLongFramePosition();
-            if (pausedAt == 0 && !closed) line.start();
+            // Device counters can jump backwards after flush. Start a fresh timeline on the next packet.
+            line.close();
+            line = null;
         }
     }
 
@@ -106,13 +118,28 @@ final class AudioSink implements AutoCloseable {
         }
     }
 
-    private void pump() {
+    private void pump() throws LineUnavailableException {
+        if (hardware && line == null) {
+            if (pending.isEmpty()) return;
+            startLine();
+        }
         long now = System.nanoTime();
-        long played = line == null ? 0 : line.getLongFramePosition();
-        while (!submitted.isEmpty() && submitted.getFirst() <= played) {
-            long mark = submitted.removeFirst();
-            ids.add(pendingIds.removeFirst());
-            hits.add(new Hit(epoch, now - (played - mark) * 1_000_000_000L / RATE));
+        long played = 0;
+        if (line != null) {
+            long reported = line.getLongFramePosition();
+            long capacity = line.getBufferSize() / 4;
+            if (reported < observed || reported < sent - capacity || reported > sent) {
+                // Some Windows drivers reset the frame counter. Infer progress from the device buffer only
+                // when the reported counter is inconsistent with the number of frames actually accepted.
+                reported = sent - (line.getBufferSize() - line.available()) / 4;
+                counterCorrections++;
+            }
+            observed = Math.max(observed, Math.min(sent, reported));
+            played = observed;
+        }
+        while (!submitted.isEmpty() && submitted.getFirst().frame <= played) {
+            Submission mark = submitted.removeFirst();
+            hits.add(new Hit(epoch, now - (played - mark.frame) * 1_000_000_000L / RATE, mark.pulse));
         }
         Packet next = pending.peekFirst();
         if (next == null) return;
@@ -121,19 +148,20 @@ final class AudioSink implements AutoCloseable {
         if (line == null) {
             if (next.onset >= 0) {
                 if (now < next.due + next.onset * 1_000_000_000L / RATE) return;
-                ids.add(pendingIds.removeFirst());
-                hits.add(new Hit(epoch, now));
+                hits.add(new Hit(epoch, now, next.pulse));
             }
         } else {
             // An underrun must not shift all subsequent audio. The line's frame counter stops in a gap.
             long queued = Math.max(0, sent - played);
             long late = now - next.due + queued * 1_000_000_000L / RATE;
-            int trim = late > 20 * MILLION ? (int)Math.min(next.count, late * RATE / 1_000_000_000L) : 0;
+            // Allow two PCM packets and a device polling interval before treating jitter as an underrun.
+            int trim = late > 60 * MILLION ? (int)Math.min(next.count, late * RATE / 1_000_000_000L) : 0;
             int bytes = (next.count - trim) * 4;
             if (line.available() < bytes) return;
             if (next.onset >= 0) {
-                if (trim > next.onset) throw new IllegalStateException("Late marker");
-                submitted.addLast(sent + next.onset - trim);
+                if (trim > next.onset) throw new IllegalStateException("Late marker at " + hits.size() + " drift=" + late / MILLION
+                        + "ms queued=" + queued + " played=" + played + " available=" + line.available());
+                submitted.addLast(new Submission(sent + next.onset - trim, next.pulse));
             }
             if (bytes > 0 && line.write(new byte[bytes], 0, bytes) != bytes)
                 throw new IllegalStateException("Partial PCM write");
@@ -152,8 +180,8 @@ final class AudioSink implements AutoCloseable {
             notifyAll();
         }
         worker.join(2000);
-        if (line != null) line.close();
         if (worker.isAlive() || error != null) throw new IllegalStateException("Audio worker failed", error);
-        System.err.println("trimmed_samples=" + skipped + " peak packets=" + peak + ", output=" + (line == null ? "software" : "muted device"));
+        System.err.println("trimmed_samples=" + skipped + " corrected_polls=" + counterCorrections +
+                " peak packets=" + peak + ", output=" + (hardware ? "muted device" : "software"));
     }
 }

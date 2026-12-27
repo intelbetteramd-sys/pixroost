@@ -9,7 +9,7 @@ public final class SyncProbe {
     private final int width;
     private static final List<Integer> EXPECTED = List.of(0, 1, 2, 8, 9, 10);
     private final List<Integer> ids = new ArrayList<>();
-    private boolean reset;
+    private boolean reset, calibrated;
     private int clocks;
     private long rtt, delayed;
 
@@ -30,6 +30,8 @@ public final class SyncProbe {
         byte[] pixels = new byte[width * (width * 9 / 16) * 4];
         byte[] previous = new byte[pixels.length];
         for (int event; (event = in.read()) != -1;) {
+            if (calibrated && (event == 'C' || event == 'T')) throw new IOException("Duplicate calibration");
+            if (!calibrated && event != 'C' && event != 'T') throw new IOException("Missing calibration");
             if (revoked && event != 'R') throw new IOException("Output after revoke");
             switch (event) {
                 case 'C' -> {
@@ -39,6 +41,7 @@ public final class SyncProbe {
                     out.flush();
                 }
                 case 'T' -> {
+                    calibrated = true;
                     rtt = in.readLong();
                     if (clocks != 16 || rtt < 0 || rtt > 10 * MS) throw new IOException("Clock uncertainty");
                 }
@@ -103,7 +106,7 @@ public final class SyncProbe {
                         Thread.sleep(150);
                         delayed = lead - (deadline - System.nanoTime());
                     }
-                    sink.enqueue(audio, deadline);
+                    if (!sought || reset) sink.enqueue(audio, deadline);
                     packets++;
                 }
                 case 'F' -> { sink.flush(); flushes++; if (sought) reset = true; }
