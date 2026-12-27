@@ -13,7 +13,6 @@ import app.pixroost.feature.library.ui.LibraryFeedRoute
 import app.pixroost.feature.library.ui.LibraryThumbnail
 import app.pixroost.feature.library.ui.LibraryUnavailableScreen
 import app.pixroost.feature.library.ui.model.LibraryConnectAction
-import app.pixroost.sources.api.domain.model.MediaType
 
 @Composable
 internal fun AndroidLibraryFeed(
@@ -31,36 +30,46 @@ internal fun AndroidLibraryFeed(
     val permission by library.permission.collectAsState()
     val needsAccess = !permission.hasReadAccess && (permission.deniedByUser || connection.connectedSources > 0)
 
+    val accessError = if (needsAccess) PermissionDeniedError() else null
     LibraryDetailsRoute(
         controller = runtime.details,
-        accessError = if (needsAccess) PermissionDeniedError() else null,
+        accessError = accessError,
         preview = { item, modifier ->
             AndroidLibraryCopyPreview(runtime, permission, item, modifier)
         },
-    ) { onDetails, detailsId ->
-        AndroidLibraryPhoto(runtime, permission, onOpenSettings, onOriginalPermission) { onOpen, selectedId ->
-            LibraryFeedRoute(
-                controller = runtime.controller,
-                modifier = Modifier.fillMaxSize(),
-                isSynchronizing = connection.isSynchronizing,
-                isLimitedAccess = permission.isLimited,
-                connectionError = if (needsAccess) PermissionDeniedError() else permission.error ?: connection.error,
-                connectAction = if (needsAccess) LibraryConnectAction.Settings else LibraryConnectAction.Gallery,
-                onConnect = if (needsAccess) onOpenSettings else onConnect,
-                onRefresh = library::requestRefresh,
-                onOpen = { if (it.type == MediaType.PHOTO) onOpen(it) else onDetails(it) },
-                selectedAssetId = selectedId ?: detailsId,
-                photoOpen = selectedId != null,
-                thumbnail = { item, modifier ->
-                    if (permission.canShowPreviews) {
-                        key(permission.previewEpoch, connection.previewEpoch) {
-                            LibraryThumbnail(item, runtime.imageLoader, modifier)
+    ) { _, detailsId ->
+        val video = checkNotNull(library.video)
+        AndroidLibraryVideo(
+            session = video,
+            details = runtime.details,
+            detailsOpen = detailsId != null,
+            onSettings = onOpenSettings,
+            onOriginalPermission = onOriginalPermission,
+        ) { videoId ->
+            AndroidLibraryPhoto(runtime, permission, onOpenSettings, onOriginalPermission) { onOpen, selectedId ->
+                LibraryFeedRoute(
+                    controller = runtime.controller,
+                    modifier = Modifier.fillMaxSize(),
+                    isSynchronizing = connection.isSynchronizing,
+                    isLimitedAccess = permission.isLimited,
+                    connectionError = accessError ?: permission.error ?: connection.error,
+                    connectAction = if (needsAccess) LibraryConnectAction.Settings else LibraryConnectAction.Gallery,
+                    onConnect = if (needsAccess) onOpenSettings else onConnect,
+                    onRefresh = library::requestRefresh,
+                    onOpen = { item -> runtime.openItem(item, video, onOpen) },
+                    selectedAssetId = videoId ?: selectedId ?: detailsId,
+                    photoOpen = selectedId != null || videoId != null,
+                    thumbnail = { item, modifier ->
+                        if (permission.canShowPreviews) {
+                            key(permission.previewEpoch, connection.previewEpoch) {
+                                LibraryThumbnail(item, runtime.imageLoader, modifier)
+                            }
+                        } else {
+                            Box(modifier)
                         }
-                    } else {
-                        Box(modifier)
-                    }
-                },
-            )
+                    },
+                )
+            }
         }
     }
 }

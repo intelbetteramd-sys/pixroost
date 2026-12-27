@@ -26,7 +26,8 @@
 > [!NOTE]
 > Pixroost is in **early development**: the first local feed reads the Android gallery and selected desktop folders.
 > Local JPEG/PNG files open directly from the phone gallery or PC folder with bounded decoding, Fit and EXIF orientation.
-> Read-only copy details remain available. Zoom, pan and browse photos within the current filter. Video playback is planned.
+> Read-only copy details remain available. Zoom, pan and browse photos within the current filter.
+> On Android, [local gallery videos](docs/tech/android-video.md) support play, pause and seeking. Desktop playback is planned.
 > Cloud connections, cleanup and transfer are still being built. The project also builds for iOS, whose features come later.
 > This repository holds the product plan, architecture and conventions.
 > Follow the [roadmap](docs/roadmap.md).

@@ -3,6 +3,7 @@ package app.pixroost.library.data
 import androidx.room3.withReadTransaction
 import app.pixroost.core.result.AppResult
 import app.pixroost.database.PixroostDatabase
+import app.pixroost.database.dao.LibraryOriginalRow
 import app.pixroost.library.domain.model.LibraryAssetDetails
 import app.pixroost.library.domain.model.LibraryCursor
 import app.pixroost.library.domain.model.LibraryFilter
@@ -25,6 +26,7 @@ import kotlinx.datetime.TimeZone
 import kotlin.time.Clock
 
 /** Indexes configured sources and reads the device's unified media feed. */
+@Suppress("TooManyFunctions") // Keep the public feed and viewer entry points on the repository.
 class LibraryRepository(private val database: PixroostDatabase, clock: Clock) {
     private val synchronizer = LibrarySynchronizer(LibraryIndex(database), clock)
     private val syncMutex = Mutex()
@@ -88,18 +90,28 @@ class LibraryRepository(private val database: PixroostDatabase, clock: Clock) {
     fun observeDetails(assetId: Long): Flow<LibraryAssetDetails?> = observeInvalidation().map { details.read(assetId) }
 
     /** Prefers pinned originals, then local photos of unknown quality. Ties use instance ID order. */
-    fun observeOriginal(assetId: Long): Flow<LibraryOriginal?> = observeInvalidation().map {
-        database.withReadTransaction {
-            database.instanceIndexDao().getViewerCandidate(assetId)?.let { row ->
-                LibraryOriginal(
-                    assetId = row.assetId,
-                    ref = RemoteRef(row.sourceId, row.remoteKey, row.revision),
-                    type = LibraryMappings.mediaType(row.mediaType),
-                    fileName = row.fileName?.takeIf { name -> name.isNotBlank() && name.none { it in "/\\:" } },
-                )
+    fun observeOriginal(assetId: Long): Flow<LibraryOriginal?> = observeCandidate {
+        database.instanceIndexDao().getViewerCandidate(assetId)
+    }
+
+    /** Only pinned video copies from the device gallery can be played through MediaStore. */
+    fun observeGalleryVideo(assetId: Long): Flow<LibraryOriginal?> = observeCandidate {
+        database.assetDao().getGalleryVideoCandidate(assetId)
+    }
+
+    private fun observeCandidate(read: suspend () -> LibraryOriginalRow?): Flow<LibraryOriginal?> =
+        observeInvalidation().map {
+            database.withReadTransaction {
+                read()?.let { row ->
+                    LibraryOriginal(
+                        assetId = row.assetId,
+                        ref = RemoteRef(row.sourceId, row.remoteKey, row.revision),
+                        type = LibraryMappings.mediaType(row.mediaType),
+                        fileName = row.fileName?.takeIf { name -> name.isNotBlank() && name.none { it in "/\\:" } },
+                    )
+                }
             }
-        }
-    }.distinctUntilChanged()
+        }.distinctUntilChanged()
 
     /** Emits on collection and when changes to feed tables are observed by Room. */
     fun observeInvalidation(): Flow<Unit> =

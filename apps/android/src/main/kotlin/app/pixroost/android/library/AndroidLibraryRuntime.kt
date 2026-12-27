@@ -1,5 +1,6 @@
 package app.pixroost.android.library
 
+import app.pixroost.android.library.video.VideoSession
 import app.pixroost.core.dispatchers.DefaultDispatcherProvider
 import app.pixroost.feature.library.data.OriginalPhotoLoader
 import app.pixroost.feature.library.data.RepositoryLibraryDetailsDataSource
@@ -7,6 +8,8 @@ import app.pixroost.feature.library.data.RepositoryLibraryFeedDataSource
 import app.pixroost.feature.library.ui.LibraryDetailsController
 import app.pixroost.feature.library.ui.LibraryFeedController
 import app.pixroost.feature.library.ui.LibraryPhotoController
+import app.pixroost.library.domain.model.LibraryItem
+import app.pixroost.sources.api.domain.model.MediaType
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.datetime.TimeZone
 
@@ -31,6 +34,23 @@ internal class AndroidLibraryRuntime(private val storage: AndroidLibraryStorage,
         scope,
         TimeZone.currentSystemDefault(),
     )
+
+    fun openItem(item: LibraryItem, video: VideoSession, onPhoto: (LibraryItem) -> Unit) {
+        when (item.type) {
+            MediaType.VIDEO -> {
+                details.close()
+                photo.close()
+                video.open(item)
+            }
+
+            MediaType.PHOTO -> {
+                video.close()
+                onPhoto(item)
+            }
+
+            MediaType.LIVE_PHOTO -> details.open(item)
+        }
+    }
 
     fun connect() = storage.connect()
 

@@ -43,14 +43,24 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         setContent {
             val photo = library.runtime?.photo?.state?.collectAsState()
+            val video = library.video?.state?.collectAsState()
             PixroostRoot(
-                feedImmersive = photo?.value?.selectedItem != null,
+                feedImmersive = photo?.value?.selectedItem != null || video?.value?.selectedItem != null,
                 feedContent = {
                     AndroidLibraryFeed(library, ::connectGallery, ::openGallerySettings, ::readOriginal)
                 },
                 feedActions = { AndroidLibraryFeedActions(library, ::connectGallery, ::openGallerySettings) },
                 feedEscape = {
-                    library.runtime?.let { it.details.closeIfOpen() || it.photo.closeIfOpen() } == true
+                    when {
+                        library.runtime?.details?.closeIfOpen() == true -> true
+
+                        library.video?.state?.value?.selectedItem != null -> {
+                            library.video?.close()
+                            true
+                        }
+
+                        else -> library.runtime?.photo?.closeIfOpen() == true
+                    }
                 },
             )
         }

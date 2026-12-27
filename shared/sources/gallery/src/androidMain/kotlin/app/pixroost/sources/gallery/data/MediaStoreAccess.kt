@@ -22,6 +22,14 @@ object MediaStoreAccess {
         if (type !in readableTypes(context)) throw GalleryAccessException()
     }
 
+    internal fun requireOriginalVideo(context: Context) {
+        requireReadable(context, MediaType.VIDEO)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val location = context.checkSelfPermission(Manifest.permission.ACCESS_MEDIA_LOCATION)
+            if (location != PackageManager.PERMISSION_GRANTED) throw GalleryAccessException()
+        }
+    }
+
     fun current(context: Context): GalleryAccess {
         fun granted(permission: String): Boolean =
             context.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
