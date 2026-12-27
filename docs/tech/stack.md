@@ -27,7 +27,7 @@
 | Навигация | Navigation 3 (поддерживается в Compose Multiplatform с 1.10) | Decompose |
 | ViewModel / жизненный цикл | androidx.lifecycle (KMP) | — |
 | Загрузка изображений | **Coil 3** со своими загрузчиками для каждого источника | — |
-| Видео | Media3 ExoPlayer (Android), AVPlayer (iOS), VLCJ (desktop) — ⚠️ спайк | — |
+| Видео | Media3 ExoPlayer (Android), AVPlayer (iOS), [libVLC 3 через FFM](../architecture/adr/0012-desktop-video.md) (ПК, реализация в #137) | VLCJ |
 | Криптография | cryptography-kotlin (JDK, Apple, OpenSSL-провайдеры) | libsodium-kmp |
 | TLS-сертификат ПК | самоподписанный ECDSA P-256, BouncyCastle (`bcpkix`) на JVM: в JDK нет API для создания сертификатов; телефон пиннит отпечаток (спайк S-03) | — |
 | Работа с файлами | kotlinx-io 0.9.3 (потоковый контракт источников) | Okio |
