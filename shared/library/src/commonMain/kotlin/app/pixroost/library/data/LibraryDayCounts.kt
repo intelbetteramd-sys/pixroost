@@ -2,20 +2,35 @@ package app.pixroost.library.data
 
 import app.pixroost.database.dao.AssetFeedCounts
 import app.pixroost.database.dao.AssetFeedDao
+import app.pixroost.database.dao.AssetFeedUndated
+import app.pixroost.library.domain.LibraryConstants
 import app.pixroost.library.domain.model.LibraryDateGroup
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.plus
 
-/** Count only the days in the bounded page, in the same read transaction as its items. */
+/** Access is serialized by LibraryFeedSummaries. */
 internal class LibraryDayCounts(
     private val dao: AssetFeedDao,
-    private val timeZone: TimeZone,
-    private val selection: LibraryFeedSelection,
+    val timeZone: TimeZone,
+    val selection: LibraryFeedSelection,
 ) {
+    private val days = linkedMapOf<LocalDate, AssetFeedCounts>()
+    private var undatedSummary: AssetFeedUndated? = null
+
+    suspend fun undated(): AssetFeedUndated =
+        undatedSummary ?: dao.getUndatedSummary(selection.kind, selection.sourceId).also { undatedSummary = it }
+
+    private suspend fun day(date: LocalDate): AssetFeedCounts {
+        val counts = days.remove(date) ?: countDay(date)
+        days[date] = counts
+        if (days.size > LibraryConstants.MAX_CACHED_DAYS) days.remove(days.keys.first())
+        return counts
+    }
+
     suspend fun attach(groups: List<LibraryDateGroup>): List<LibraryDateGroup> = groups.map { group ->
-        val counts = group.date?.let { countDay(it) } ?: dao.getUndatedSummary(selection.kind, selection.sourceId)
+        val counts = group.date?.let { day(it) } ?: undated()
             .let { AssetFeedCounts(it.itemCount, it.videoCount) }
         group.copy(totalCount = counts.totalCount, videoCount = counts.videoCount)
     }

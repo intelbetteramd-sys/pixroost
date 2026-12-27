@@ -11,6 +11,23 @@ import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
 
 interface LibraryFeedDataSource {
+    /** Read inside readSnapshot. Sources without a durable index rely on invalidation events. */
+    suspend fun revision(): Long = 0
+
+    /** Discard this view on invalidation, explicit refresh or filter change. */
+    fun forVersion(): LibraryFeedDataSource = this
+
+    /** Run sequential reads against one database snapshot. */
+    suspend fun <T> readSnapshot(block: suspend () -> T): T = block()
+
+    /** Returns newer items in feed order. Continue towards the head with the first item's cursor, if present. */
+    suspend fun getPreviousPage(
+        pageSize: Int,
+        before: LibraryCursor,
+        timeZone: TimeZone,
+        query: LibraryQuery,
+    ): LibraryPage = error("Previous pages are unsupported by this data source")
+
     fun observePhotoNeighbours(cursor: LibraryCursor, query: LibraryQuery): Flow<LibraryPhotoNeighbours>
 
     suspend fun getPage(pageSize: Int, cursor: LibraryCursor?, timeZone: TimeZone, query: LibraryQuery): LibraryPage

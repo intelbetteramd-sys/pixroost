@@ -6,6 +6,7 @@ import androidx.room3.RoomDatabase
 import app.pixroost.database.dao.ArchiveIndexDao
 import app.pixroost.database.dao.AssetDao
 import app.pixroost.database.dao.AssetFeedDao
+import app.pixroost.database.dao.AssetFeedPreviousDao
 import app.pixroost.database.dao.AssetPhotoNeighbourDao
 import app.pixroost.database.dao.CleanupActionDao
 import app.pixroost.database.dao.ConnectionLogDao
@@ -22,6 +23,7 @@ import app.pixroost.database.entity.AssetEntity
 import app.pixroost.database.entity.CleanupActionEntity
 import app.pixroost.database.entity.ConnectionLogEntity
 import app.pixroost.database.entity.DeviceEntity
+import app.pixroost.database.entity.FeedRevisionEntity
 import app.pixroost.database.entity.InstanceEntity
 import app.pixroost.database.entity.PhashBandEntity
 import app.pixroost.database.entity.SimilarGroupEntity
@@ -40,6 +42,7 @@ import app.pixroost.database.entity.YandexSharedRootEntity
 @Database(
     entities = [
         SourceEntity::class,
+        FeedRevisionEntity::class,
         AssetEntity::class,
         InstanceEntity::class,
         YandexSharedRootEntity::class,
@@ -63,6 +66,8 @@ abstract class PixroostDatabase : RoomDatabase() {
     abstract fun assetDao(): AssetDao
 
     abstract fun assetFeedDao(): AssetFeedDao
+
+    abstract fun assetFeedPreviousDao(): AssetFeedPreviousDao
 
     abstract fun assetPhotoNeighbourDao(): AssetPhotoNeighbourDao
 

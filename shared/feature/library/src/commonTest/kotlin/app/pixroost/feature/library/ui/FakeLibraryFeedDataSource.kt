@@ -27,6 +27,15 @@ internal class FakeLibraryFeedDataSource : LibraryFeedDataSource {
     var readPage: suspend (LibraryCursor?, LibraryQuery) -> LibraryPage = { _, _ ->
         FeedTestData.page(FeedTestData.february, 1)
     }
+    var readNewer: suspend (LibraryCursor, LibraryQuery) -> LibraryPage = { _, _ -> error("Unexpected prepend") }
+
+    override suspend fun getPreviousPage(
+        pageSize: Int,
+        before: LibraryCursor,
+        timeZone: TimeZone,
+        query: LibraryQuery,
+    ): LibraryPage = readNewer(before, query)
+
     var readMonth: suspend (LocalDate?) -> LibraryPage = { month -> FeedTestData.page(month, 2) }
 
     override fun observeInvalidation() = invalidations

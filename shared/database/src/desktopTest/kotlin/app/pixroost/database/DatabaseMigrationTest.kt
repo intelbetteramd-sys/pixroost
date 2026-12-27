@@ -73,7 +73,28 @@ class DatabaseMigrationTest {
         assertMigratedRows()
     }
 
-    private suspend fun assertMigratedRows() {
+    @Test
+    fun revisionMigrationPreservesVisibilityAndTracksFutureWrites() = runTest {
+        helper.createDatabase(version = 3).use { connection ->
+            seedInventoryAndJournal(connection)
+            connection.execSQL("UPDATE instance SET is_accessible = 0 WHERE id = 2")
+        }
+        helper.runMigrationsAndValidate(DatabaseConstants.VERSION, DatabaseMigrations.all).close()
+        assertMigratedRows(secondAccessible = false)
+        val database = pixroostDatabaseBuilder(directory.toFile())
+            .applyPixroostDefaults(DefaultDispatcherProvider).build()
+        try {
+            val dao = database.assetFeedDao()
+            val old = dao.revision()
+            assertEquals(false, database.instanceDao().getById(2)?.isAccessible)
+            database.instanceIndexDao().setAccessibility(listOf(2L), true)
+            assertTrue(old != dao.revision())
+        } finally {
+            database.close()
+        }
+    }
+
+    private suspend fun assertMigratedRows(secondAccessible: Boolean = true) {
         val database = pixroostDatabaseBuilder(directory.toFile())
             .applyPixroostDefaults(DefaultDispatcherProvider)
             .build()
@@ -85,7 +106,8 @@ class DatabaseMigrationTest {
             assertEquals(1L, asset.bestInstanceId)
             val copies = database.instanceDao().getByAsset(1)
             assertEquals(listOf(1L, 2L), copies.map { it.id })
-            assertTrue(copies.all { it.isAccessible && it.state == InstanceState.PRESENT })
+            assertTrue(copies.all { it.state == InstanceState.PRESENT })
+            assertEquals(listOf(true, secondAccessible), copies.map { it.isAccessible })
             val original = assertNotNull(database.instanceDao().getById(1))
             assertEquals("first", original.remoteKey)
             assertEquals("r1", original.revision)

@@ -24,11 +24,13 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.runComposeUiTest
+import androidx.compose.ui.test.v2.runDesktopComposeUiTest
 import androidx.compose.ui.unit.dp
 import app.pixroost.designsystem.theme.PixroostFormFactor
 import app.pixroost.designsystem.theme.PixroostTheme
@@ -66,6 +68,67 @@ class LibraryFeedPositionTest {
             assertNull(LibraryViewportIndex(removed.groups).anchorAt(grid))
         }
     }
+
+    @Test
+    fun `newer button reads the adjacent page and keeps older photos reachable`() = runComposeUiTest {
+        val data = pagedFeed(null) { 600L }.apply {
+            readNewer = { before, _ ->
+                val first = before.assetId + 100
+                FeedTestData.page(null, *LongArray(100) { first - it })
+            }
+        }
+        lateinit var feed: LibraryFeedController
+        setContent {
+            val scope = rememberCoroutineScope()
+            val controller = remember(scope) { LibraryFeedController(data, scope, TimeZone.UTC) }
+            SideEffect { feed = controller }
+            PixroostTheme(formFactor = PixroostFormFactor.Mobile) {
+                Box(Modifier.size(360.dp, 600.dp)) {
+                    LibraryFeedRoute(
+                        controller,
+                        thumbnail = { item, modifier -> Spacer(modifier.testTag("media-${item.assetId}")) },
+                        windowWidthDp = 360.dp,
+                    )
+                }
+            }
+        }
+        repeat(3) {
+            runOnIdle { feed.loadMore() }
+            waitForIdle()
+        }
+        val newer = onNodeWithTag("library-newer")
+        newer.assertIsDisplayed().performSemanticsAction(SemanticsActions.RequestFocus)
+        newer.assertIsFocused().performKeyInput { pressKey(Key.Enter) }
+        newer.assertDoesNotExist()
+        onNodeWithTag("media-600", useUnmergedTree = true).assertIsDisplayed()
+        runOnIdle {
+            assertEquals(300, feed.state.value.groups.single().items.size)
+            assertTrue(feed.state.value.hasMore)
+        }
+    }
+
+    @Test
+    fun `a very tall grid waits for an explicit action before discarding visible items`() =
+        runDesktopComposeUiTest(width = 3840, height = 2160) {
+            val data = pagedFeed(null) { 600L }
+            lateinit var feed: LibraryFeedController
+            setContent {
+                val scope = rememberCoroutineScope()
+                feed = remember(scope) { LibraryFeedController(data, scope, TimeZone.UTC) }
+                PixroostTheme(formFactor = PixroostFormFactor.Desktop) {
+                    LibraryFeedRoute(
+                        feed,
+                        thumbnail = { item, modifier -> Spacer(modifier.testTag("media-${item.assetId}")) },
+                    )
+                }
+            }
+            onNodeWithTag("library-older").assertIsDisplayed()
+            onNodeWithTag("media-600", useUnmergedTree = true).assertIsDisplayed()
+            runOnIdle { assertEquals(3, data.pageCalls.size) }
+            onNodeWithTag("library-older").performClick()
+            onNodeWithTag("media-500", useUnmergedTree = true).assertIsDisplayed()
+            runOnIdle { assertEquals(4, data.pageCalls.size) }
+        }
 
     @Test
     fun identicalGroupsStillReportTheNewWindowVersion() = runComposeUiTest {

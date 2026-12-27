@@ -39,6 +39,7 @@ class LibraryFeedController(
     private var inFlight: LibraryFeedLoad? = null
     private var cursor: LibraryCursor? = null
     private var window = LibraryFeedWindow()
+    private var version: LibraryFeedVersion? = null
     private var failed: LibraryFeedLoad? = null
     private var refreshPending = false
     private var observing = true
@@ -92,8 +93,13 @@ class LibraryFeedController(
     /** Accept only reports from the grid window that produced them, including a scroll back to the top. */
     fun updateViewport(anchor: LibraryFeedAnchor?, windowVersion: Long) = submit {
         val current = state.value
-        if (windowVersion == current.windowVersion) mutableState.value = current.copy(anchor = anchor)
-        null
+        if (windowVersion != current.windowVersion) return@submit null
+        mutableState.value = current.copy(anchor = anchor)
+        if (LibraryFeedPaging.approachingHead(current, anchor)) {
+            LibraryFeedLoad.Extend(true, cursor, anchor?.cursor, automatic = true)
+        } else {
+            null
+        }
     }
 
     fun selectDensity(columns: Int) {
@@ -107,19 +113,22 @@ class LibraryFeedController(
         }
     }
 
-    fun loadMore() = submit {
-        cursor?.takeIf { !state.value.loading && state.value.error == null }?.let { LibraryFeedLoad.Append(it) }
+    fun loadMore(newer: Boolean = false, automatic: Boolean = false) = submit {
+        val current = state.value
+        val available = if (newer) current.canReturnToLatest else cursor != null
+        if (available && !current.loading && current.error == null) {
+            LibraryFeedLoad.Extend(newer, cursor, current.anchor?.cursor, automatic)
+        } else {
+            null
+        }
     }
 
     fun retry() = submit {
+        val pending = failed
         when {
-            failed is LibraryFeedLoad.Append && (refreshPending || !observing) ->
-                LibraryFeedLoad.Refresh(state.value.filter, window.copy(pages = window.pages + 1))
-
-            failed != null -> failed
-
+            pending != null && (refreshPending || !observing) -> pending.revalidate(state.value, window)
+            pending != null -> pending
             !observing -> LibraryFeedLoad.Refresh(state.value.filter, window)
-
             else -> null
         }
     }
@@ -176,12 +185,15 @@ class LibraryFeedController(
             }
             return
         }
-        // A fresh read includes earlier invalidations. An append still needs the old pages refreshed.
-        if (load !is LibraryFeedLoad.Append) refreshPending = false
+        if (load !is LibraryFeedLoad.Extend) refreshPending = false
+        val published = version
+        val previous = window
         inFlight = load
         work = scope.launch {
             // The request and its anchor are one snapshot. Compare with the live viewport only at publication.
-            val result = appCatching { load.read(data, timeZone, base, window) }
+            val result = appCatching {
+                LibraryFeedVersion.read(data, published, load, timeZone, base, previous)
+            }
             mutex.withLock {
                 if (generation == token) finish(load, result)
             }
@@ -193,8 +205,11 @@ class LibraryFeedController(
         inFlight = null
         mutableState.value = when (result) {
             is AppResult.Success -> {
+                // Never publish a superseded snapshot, even for one frame.
+                if (refreshPending) return start(load.revalidate(state.value, window))
                 result.value.followUp(load, state.value, window)?.let { return start(it) }
                 val (loaded, next, loadedWindow) = result.value
+                version = result.value.version
                 cursor = next
                 window = loadedWindow
                 val current = state.value
@@ -218,6 +233,5 @@ class LibraryFeedController(
                 state.value.copy(loading = false, error = result.error)
             }
         }
-        if (refreshPending && result is AppResult.Success) invalidate()
     }
 }

@@ -1,5 +1,6 @@
 package app.pixroost.feature.library.data
 
+import app.pixroost.library.data.LibraryFeed
 import app.pixroost.library.data.LibraryRepository
 import app.pixroost.library.domain.model.LibraryCursor
 import app.pixroost.library.domain.model.LibraryPage
@@ -11,7 +12,25 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
 
-class RepositoryLibraryFeedDataSource(private val repository: LibraryRepository) : LibraryFeedDataSource {
+class RepositoryLibraryFeedDataSource private constructor(
+    private val repository: LibraryRepository,
+    private val feed: LibraryFeed,
+) : LibraryFeedDataSource {
+    constructor(repository: LibraryRepository) : this(repository, repository.feed)
+
+    override suspend fun revision(): Long = repository.feedRevision()
+
+    override fun forVersion(): LibraryFeedDataSource = RepositoryLibraryFeedDataSource(repository, feed.forVersion())
+
+    override suspend fun <T> readSnapshot(block: suspend () -> T): T = feed.readSnapshot(block)
+
+    override suspend fun getPreviousPage(
+        pageSize: Int,
+        before: LibraryCursor,
+        timeZone: TimeZone,
+        query: LibraryQuery,
+    ): LibraryPage = feed.getPreviousPage(pageSize, before, timeZone, query)
+
     override fun observePhotoNeighbours(cursor: LibraryCursor, query: LibraryQuery): Flow<LibraryPhotoNeighbours> =
         repository.observePhotoNeighbours(cursor, query)
 
@@ -20,17 +39,17 @@ class RepositoryLibraryFeedDataSource(private val repository: LibraryRepository)
         cursor: LibraryCursor?,
         timeZone: TimeZone,
         query: LibraryQuery,
-    ): LibraryPage = repository.getPage(pageSize, cursor, timeZone, query)
+    ): LibraryPage = feed.getPage(pageSize, cursor, timeZone, query)
 
     override suspend fun getTimeline(timeZone: TimeZone, query: LibraryQuery): List<LibraryTimelineEntry> =
-        repository.getTimeline(timeZone, query)
+        feed.getTimeline(timeZone, query)
 
     override suspend fun seekMonth(
         monthStart: LocalDate?,
         pageSize: Int,
         timeZone: TimeZone,
         query: LibraryQuery,
-    ): LibraryPage = repository.seekMonth(monthStart, pageSize, timeZone, query)
+    ): LibraryPage = feed.seekMonth(monthStart, pageSize, timeZone, query)
 
     override suspend fun getSources(): List<LibrarySourceSummary> = repository.getSources()
 

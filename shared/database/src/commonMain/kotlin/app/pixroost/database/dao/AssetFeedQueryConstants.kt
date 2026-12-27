@@ -49,6 +49,15 @@ internal object AssetFeedQueryConstants {
         )
     """
 
+    private const val REVERSE_LIMIT = " ORDER BY taken_at ASC, asset.id ASC LIMIT :limit"
+    const val SAME_DATE_NEWER =
+        "SELECT asset.* FROM asset WHERE taken_at IS :takenAt AND asset.id > :assetId AND " +
+            MATCHING_ASSET + REVERSE_LIMIT
+    const val DATED_NEWER =
+        "SELECT asset.* FROM asset WHERE taken_at > :takenAt AND " + MATCHING_ASSET + REVERSE_LIMIT
+    const val OLDEST_DATED =
+        "SELECT asset.* FROM asset WHERE taken_at IS NOT NULL AND " + MATCHING_ASSET + REVERSE_LIMIT
+
     const val FIRST_PAGE = "SELECT asset.* FROM asset WHERE " + MATCHING_ASSET + ORDER_AND_LIMIT
     const val SAME_DATE_AFTER = """
         SELECT asset.* FROM asset

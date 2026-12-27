@@ -13,4 +13,5 @@ fun RoomDatabase.Builder<PixroostDatabase>.applyPixroostDefaults(
 ): RoomDatabase.Builder<PixroostDatabase> = setDriver(BundledSQLiteDriver())
     .setJournalMode(RoomDatabase.JournalMode.WRITE_AHEAD_LOGGING)
     .setQueryCoroutineContext(dispatchers.io)
+    .addCallback(FeedRevisionTriggers)
     .addMigrations(*DatabaseMigrations.all.toTypedArray())

@@ -59,5 +59,8 @@ internal data class LibraryFeedWindow(val start: Start = Start.Latest, val pages
 
     companion object {
         const val PAGE_SIZE = 100
+        const val MAX_PAGES = 3
+        const val MAX_ITEMS = PAGE_SIZE * MAX_PAGES
+        const val PREPEND_THRESHOLD = 20
     }
 }

@@ -30,6 +30,7 @@ kotlin {
         getByName("desktopTest").dependencies {
             implementation(project(":shared:app"))
             implementation(libs.compose.ui.test)
+            implementation(libs.androidx.sqlite.bundled)
             implementation(compose.desktop.currentOs)
         }
     }

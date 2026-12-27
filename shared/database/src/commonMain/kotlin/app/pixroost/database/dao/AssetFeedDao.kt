@@ -8,6 +8,9 @@ import app.pixroost.database.model.AssetFeedFilter
 /** Ordered feed ranges. Read adjacent ranges in one transaction to share a consistent snapshot. */
 @Dao
 interface AssetFeedDao {
+    @Query("SELECT revision FROM feed_revision WHERE id = 1")
+    suspend fun revision(): Long
+
     @Query(AssetFeedQueryConstants.FIRST_PAGE)
     suspend fun getFeedPage(
         limit: Int,

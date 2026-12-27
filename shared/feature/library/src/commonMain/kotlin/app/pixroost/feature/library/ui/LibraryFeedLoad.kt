@@ -5,16 +5,30 @@ import app.pixroost.feature.library.ui.model.LibraryFeedState
 import app.pixroost.library.domain.model.LibraryCursor
 import app.pixroost.library.domain.model.LibraryFilter
 import app.pixroost.library.domain.model.LibraryQuery
-import kotlinx.coroutines.async
-import kotlinx.coroutines.coroutineScope
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
 
 internal sealed interface LibraryFeedLoad {
-    data class Refresh(val filter: LibraryFilter, val window: LibraryFeedWindow, val resetPosition: Boolean = false) :
-        LibraryFeedLoad
+    data class Refresh(
+        val filter: LibraryFilter,
+        val window: LibraryFeedWindow,
+        val resetPosition: Boolean = false,
+        val extend: Extend? = null,
+    ) : LibraryFeedLoad
     data class Seek(val monthStart: LocalDate?) : LibraryFeedLoad
-    data class Append(val cursor: LibraryCursor) : LibraryFeedLoad
+    data class Extend(
+        val newer: Boolean,
+        val next: LibraryCursor?,
+        val origin: LibraryCursor?,
+        val automatic: Boolean,
+    ) : LibraryFeedLoad
+
+    fun revalidate(state: LibraryFeedState, window: LibraryFeedWindow): LibraryFeedLoad = if (this is Extend) {
+        val returnedToTop = origin != null && state.anchor == null
+        Refresh(state.filter, window, extend = takeUnless { returnedToTop })
+    } else {
+        this
+    }
 
     suspend fun read(
         data: LibraryFeedDataSource,
@@ -29,13 +43,9 @@ internal sealed interface LibraryFeedLoad {
                 .refresh(data, timeZone, state)
         }
 
-        is Append -> {
-            val page = data.getPage(LibraryFeedWindow.PAGE_SIZE, cursor, timeZone, LibraryQuery(state.filter))
-            LibraryFeedRead(
-                state.copy(groups = appendLibraryGroups(state.groups, page.groups)),
-                page.nextCursor.takeUnless { it == cursor },
-                previous.copy(pages = previous.pages + 1),
-            )
+        is Extend -> {
+            val current = LibraryFeedRead(state, next, previous, state.anchor?.cursor)
+            LibraryFeedPaging.extend(current, this, data, timeZone)
         }
     }
 
@@ -43,20 +53,12 @@ internal sealed interface LibraryFeedLoad {
         data: LibraryFeedDataSource,
         timeZone: TimeZone,
         state: LibraryFeedState,
-    ): LibraryFeedRead = coroutineScope {
+    ): LibraryFeedRead {
         val query = LibraryQuery(filter)
-        val pageRead = async { window.read(data, timeZone, query) }
-        val timelineRead = async { data.getTimeline(timeZone, query) }
-        val sourcesRead = async { data.getSources() }
-        val allRead = if (filter == LibraryFilter.All) {
-            timelineRead
-        } else {
-            async {
-                data.getTimeline(timeZone, LibraryQuery())
-            }
-        }
-        val timeline = timelineRead.await()
-        val initialPage = pageRead.await()
+        // Keep the selected filter's counts hot for the pages below.
+        val unfiltered = if (filter == LibraryFilter.All) null else data.getTimeline(timeZone, LibraryQuery())
+        val timeline = data.getTimeline(timeZone, query)
+        val initialPage = window.read(data, timeZone, query)
         val initial = LibraryFeedRead(state.copy(groups = initialPage.groups), initialPage.nextCursor, window)
         val retained = if (resetPosition) initial else initial.retainAnchor(state, data, timeZone, query)
         val resolved = retained.fallbackIfEmpty(timeline, data, timeZone, query)
@@ -66,13 +68,14 @@ internal sealed interface LibraryFeedLoad {
         val anchored = resolved.window.start is LibraryFeedWindow.Start.AtAsset
         val loaded = resolved.state.copy(
             timeline = timeline,
-            sources = sourcesRead.await(),
-            totalCount = allRead.await().sumOf { it.count },
+            sources = data.getSources(),
+            totalCount = (unfiltered ?: timeline).sumOf { it.count },
             positionVersion = if (reset) state.positionVersion + 1 else state.positionVersion,
             startAtMonth = resolved.window.start is LibraryFeedWindow.Start.Month,
             canReturnToLatest = anchored && firstId != timeline.firstOrNull()?.anchorCursor?.assetId,
             anchor = if (reset) null else resolved.state.anchor,
         )
-        resolved.copy(state = loaded, readFor = state.anchor?.cursor)
+        val fresh = resolved.copy(state = loaded, readFor = state.anchor?.cursor)
+        return if (extend == null) fresh else LibraryFeedPaging.extend(fresh, extend, data, timeZone)
     }
 }

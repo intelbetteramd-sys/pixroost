@@ -57,6 +57,7 @@ internal fun LibraryVisualContent(
                 state = state,
                 onFilter = {},
                 onLoadMore = {},
+                onLoadNewer = {},
                 onJumpMonth = {},
                 onRetry = {},
                 thumbnail = { item, modifier ->

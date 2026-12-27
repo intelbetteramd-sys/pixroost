@@ -2,6 +2,7 @@ package app.pixroost.feature.library.ui.component
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.LinearProgressIndicator
@@ -19,6 +20,7 @@ import app.pixroost.designsystem.theme.PixroostSpacing
 import app.pixroost.designsystem.theme.PixroostTokens
 import app.pixroost.designsystem.ui.component.TonalButton
 import app.pixroost.feature.library.resources.Res
+import app.pixroost.feature.library.resources.feed_newer
 import app.pixroost.feature.library.resources.feed_syncing
 import app.pixroost.feature.library.resources.feed_to_latest
 import app.pixroost.feature.library.ui.LibraryFeedTitle
@@ -40,6 +42,7 @@ internal fun LibraryFeedHeader(
     modifier: Modifier = Modifier,
     horizontalInset: Dp = PixroostSpacing.space16,
     sourceWarning: String? = null,
+    onLoadNewer: (() -> Unit)? = null,
 ) {
     val colors = PixroostTokens.colors
     val typography = PixroostTokens.typography
@@ -55,11 +58,21 @@ internal fun LibraryFeedHeader(
         }
         FeedFilters(state, onFilter)
         if (state.canReturnToLatest) {
-            TonalButton(
-                stringResource(Res.string.feed_to_latest),
-                { onFilter(state.filter) },
-                Modifier.testTag("library-to-latest"),
-            )
+            FlowRow(horizontalArrangement = spacing, verticalArrangement = spacing) {
+                TonalButton(
+                    stringResource(Res.string.feed_to_latest),
+                    { onFilter(state.filter) },
+                    Modifier.testTag("library-to-latest"),
+                )
+                if (onLoadNewer != null) {
+                    TonalButton(
+                        stringResource(Res.string.feed_newer),
+                        onLoadNewer,
+                        Modifier.testTag("library-newer"),
+                        enabled = !state.loading && state.error == null,
+                    )
+                }
+            }
         }
         if (sourceWarning != null) {
             Text(
