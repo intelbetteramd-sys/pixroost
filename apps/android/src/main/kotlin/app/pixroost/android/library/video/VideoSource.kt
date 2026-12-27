@@ -18,8 +18,7 @@ internal interface VideoSource {
     suspend fun validate(original: LibraryOriginal): LibraryVideoFailure?
 
     // A selected-only grant can remain set even after this particular video is deselected.
-    fun missingFailure() =
-        if (hasFullVideoAccess()) LibraryVideoFailure.MISSING else LibraryVideoFailure.ACCESS
+    fun missingFailure() = if (hasFullVideoAccess()) LibraryVideoFailure.MISSING else LibraryVideoFailure.ACCESS
 
     fun failure(error: AppError) = when (error) {
         is PermissionDeniedError -> LibraryVideoFailure.ACCESS
