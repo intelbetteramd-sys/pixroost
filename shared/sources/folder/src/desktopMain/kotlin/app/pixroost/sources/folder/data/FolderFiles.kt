@@ -21,6 +21,9 @@ internal interface FolderFiles {
         readerContext: CoroutineContext,
     ): RawSource = throw UnsupportedOperationException()
 
+    suspend fun <T> withVideo(ref: RemoteRef, rootIdentity: String, use: suspend (FolderVideo) -> T): T =
+        throw UnsupportedOperationException()
+
     suspend fun validatePreview(ref: RemoteRef, rootIdentity: String): RemoteRef
 
     suspend fun thumbnail(ref: RemoteRef, sizePx: Int, rootIdentity: String): ByteArray

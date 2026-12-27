@@ -5,6 +5,7 @@ import androidx.room3.Insert
 import androidx.room3.Query
 import androidx.room3.Update
 import app.pixroost.database.entity.AssetEntity
+import app.pixroost.database.model.SourceKind
 import kotlinx.coroutines.flow.Flow
 
 /** Logical photos and videos: the feed and the pHash work queue. */
@@ -55,11 +56,11 @@ interface AssetDao {
         JOIN asset ON asset.id = instance.asset_id
         WHERE instance.asset_id = :assetId AND instance.state = 'PRESENT' AND instance.is_accessible = 1
             AND source.status != 'DISABLED'
-            AND source.kind = 'DEVICE_GALLERY' AND asset.media_type = 'VIDEO'
+            AND source.kind = :kind AND asset.media_type = 'VIDEO'
             AND instance.quality IN ('ORIGINAL', 'UNKNOWN')
             AND TRIM(instance.revision, char(9, 10, 11, 12, 13, 32)) != ''
         ORDER BY CASE WHEN instance.quality = 'ORIGINAL' THEN 0 ELSE 1 END, instance.id LIMIT 1
         """,
     )
-    suspend fun getGalleryVideoCandidate(assetId: Long): LibraryOriginalRow?
+    suspend fun getVideoCandidate(assetId: Long, kind: SourceKind): LibraryOriginalRow?
 }

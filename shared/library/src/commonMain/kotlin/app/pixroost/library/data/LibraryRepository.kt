@@ -4,6 +4,7 @@ import androidx.room3.withReadTransaction
 import app.pixroost.core.result.AppResult
 import app.pixroost.database.PixroostDatabase
 import app.pixroost.database.dao.LibraryOriginalRow
+import app.pixroost.database.model.SourceKind
 import app.pixroost.library.domain.model.LibraryAssetDetails
 import app.pixroost.library.domain.model.LibraryCursor
 import app.pixroost.library.domain.model.LibraryFilter
@@ -96,7 +97,12 @@ class LibraryRepository(private val database: PixroostDatabase, clock: Clock) {
 
     /** Only pinned video copies from the device gallery can be played through MediaStore. */
     fun observeGalleryVideo(assetId: Long): Flow<LibraryOriginal?> = observeCandidate {
-        database.assetDao().getGalleryVideoCandidate(assetId)
+        database.assetDao().getVideoCandidate(assetId, SourceKind.DEVICE_GALLERY)
+    }
+
+    /** Folder playback never falls back to a gallery or cloud copy of the same asset. */
+    fun observeFolderVideo(assetId: Long): Flow<LibraryOriginal?> = observeCandidate {
+        database.assetDao().getVideoCandidate(assetId, SourceKind.LOCAL_FOLDER)
     }
 
     private fun observeCandidate(read: suspend () -> LibraryOriginalRow?): Flow<LibraryOriginal?> =

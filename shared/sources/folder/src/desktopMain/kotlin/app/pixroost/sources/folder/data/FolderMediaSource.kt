@@ -29,6 +29,7 @@ import java.nio.file.Path
 import java.nio.file.attribute.BasicFileAttributes
 
 /** Read-only desktop source. Persist [attachedRootIdentity] with its index and supply it when recreating the source. */
+@Suppress("TooManyFunctions") // One attachment owns all source capabilities, including positional video access.
 class FolderMediaSource internal constructor(
     override val id: Long,
     private val files: FolderFiles,
@@ -156,6 +157,18 @@ class FolderMediaSource internal constructor(
 
     override suspend fun validateOriginal(ref: RemoteRef, maxBytes: Long): AppResult<RemoteRef> =
         withReadRoot(ref) { identity -> files.validateOriginal(ref, maxBytes, identity) }
+
+    /** Owns the video until [use] returns. An unattached source must never pin a root from a playback request. */
+    suspend fun <T> withVideo(ref: RemoteRef, use: suspend (FolderVideo) -> T): AppResult<T> {
+        currentCoroutineContext().ensureActive()
+        val identity = attachedRootIdentity
+        if (ref.sourceId != id || ref.revision.isNullOrBlank() || identity.isNullOrBlank()) {
+            return AppResult.Failure(NotFoundError())
+        }
+        return appCatching(FolderErrors::map) {
+            withContext(dispatchers.io) { files.withVideo(ref, identity, use) }
+        }
+    }
 
     override suspend fun openOriginal(ref: RemoteRef, maxBytes: Long): AppResult<RawSource> {
         // The stream outlives the I/O context used to open it.

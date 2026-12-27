@@ -182,30 +182,39 @@ class LibraryOriginalTest {
     }
 
     @Test
-    fun `video observation only follows accessible pinned gallery copies`() = runTest {
-        val gallery = fixture.connect(SourceKind.DEVICE_GALLERY)
-        val asset = database.assetDao().insert(AssetEntity(mediaType = MediaType.VIDEO))
-        addCopy(asset, fixture.connect(), "folder")
-        addCopy(asset, gallery, "reduced", InstanceQuality.REDUCED)
-        addCopy(asset, gallery, "missing", state = InstanceState.MISSING)
-        addCopy(asset, gallery, "trashed", state = InstanceState.TRASHED)
-        addCopy(asset, gallery, "null", revision = null)
-        addCopy(asset, gallery, "blank", revision = "\t ")
-        val updates = Channel<LibraryOriginal?>(Channel.UNLIMITED)
-        backgroundScope.launch { fixture.library.observeGalleryVideo(asset).collect { updates.send(it) } }
-        assertNull(updates.receive())
+    fun `video observation only follows accessible pinned copies of the requested local kind`() = runTest {
+        val kinds = listOf(SourceKind.DEVICE_GALLERY, SourceKind.LOCAL_FOLDER)
+        for (kind in kinds) {
+            val other = kinds.single { it != kind }
+            val sourceId = fixture.connect(kind)
+            val asset = database.assetDao().insert(AssetEntity(mediaType = MediaType.VIDEO))
+            addCopy(asset, fixture.connect(other), "foreign")
+            addCopy(asset, sourceId, "reduced", InstanceQuality.REDUCED)
+            addCopy(asset, sourceId, "missing", state = InstanceState.MISSING)
+            addCopy(asset, sourceId, "trashed", state = InstanceState.TRASHED)
+            addCopy(asset, sourceId, "null", revision = null)
+            addCopy(asset, sourceId, "blank", revision = "\t ")
+            val updates = Channel<LibraryOriginal?>(Channel.UNLIMITED)
+            val candidates = if (kind == SourceKind.LOCAL_FOLDER) {
+                fixture.library.observeFolderVideo(asset)
+            } else {
+                fixture.library.observeGalleryVideo(asset)
+            }
+            backgroundScope.launch { candidates.collect { updates.send(it) } }
+            assertNull(updates.receive())
 
-        addCopy(asset, gallery, "fallback", InstanceQuality.UNKNOWN)
-        val fallback = assertNotNull(updates.receive())
-        assertEquals(SourceMediaType.VIDEO, fallback.type)
-        assertEquals(RemoteRef(gallery, "fallback", "r1"), fallback.ref)
-        val preferred = addCopy(asset, gallery, "preferred")
-        assertEquals("preferred", updates.receive()?.ref?.key)
-        database.instanceIndexDao().setAccessibility(listOf(preferred), accessible = false)
-        assertEquals(fallback, updates.receive())
-        val source = assertNotNull(database.sourceDao().getById(gallery))
-        database.sourceDao().update(source.copy(status = SourceStatus.DISABLED))
-        assertNull(updates.receive())
+            addCopy(asset, sourceId, "fallback", InstanceQuality.UNKNOWN)
+            val fallback = assertNotNull(updates.receive())
+            assertEquals(SourceMediaType.VIDEO, fallback.type)
+            assertEquals(RemoteRef(sourceId, "fallback", "r1"), fallback.ref)
+            val preferred = addCopy(asset, sourceId, "preferred")
+            assertEquals("preferred", updates.receive()?.ref?.key)
+            database.instanceIndexDao().setAccessibility(listOf(preferred), accessible = false)
+            assertEquals(fallback, updates.receive())
+            val source = assertNotNull(database.sourceDao().getById(sourceId))
+            database.sourceDao().update(source.copy(status = SourceStatus.DISABLED))
+            assertNull(updates.receive())
+        }
     }
 
     @Test

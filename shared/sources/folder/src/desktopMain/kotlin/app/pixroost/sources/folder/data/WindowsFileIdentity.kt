@@ -75,22 +75,39 @@ internal object WindowsFileIdentity {
         ) as MemorySegment
         if (handle.address() == -1L || handle.address() == 0L) fail(state.get(ValueLayout.JAVA_INT, errorOffset))
         try {
-            val basic = arena.allocate(
-                WindowsFileIdentityConstants.FILE_BASIC_INFO_SIZE,
-                WindowsFileIdentityConstants.ALIGNMENT,
-            )
-            if (!query(handle, WindowsFileIdentityConstants.FILE_BASIC_INFO, basic, state)) return@use null
-            val attributes = basic.get(ValueLayout.JAVA_INT, WindowsFileIdentityConstants.ATTRIBUTES_OFFSET)
+            val attributes = basicInfo(handle, arena)?.attributes ?: return@use null
             if (attributes and WindowsFileIdentityConstants.REPARSE_POINT != 0) throw IOException()
-            val identity = arena.allocate(
-                WindowsFileIdentityConstants.FILE_ID_INFO_SIZE,
-                WindowsFileIdentityConstants.ALIGNMENT,
-            )
-            if (!query(handle, WindowsFileIdentityConstants.FILE_ID_INFO, identity, state)) return@use null
-            "windows:" + HexFormat.of().formatHex(identity.toArray(ValueLayout.JAVA_BYTE))
+            read(handle, arena)
         } finally {
-            close.invokeWithArguments(handle)
+            closeHandle(handle)
         }
+    }
+
+    fun closeHandle(handle: MemorySegment) {
+        close.invokeWithArguments(handle)
+    }
+
+    fun basicInfo(handle: MemorySegment, arena: Arena): BasicInfo? {
+        val basic = arena.allocate(
+            WindowsFileIdentityConstants.FILE_BASIC_INFO_SIZE,
+            WindowsFileIdentityConstants.ALIGNMENT,
+        )
+        val state = arena.allocate(stateLayout)
+        if (!query(handle, WindowsFileIdentityConstants.FILE_BASIC_INFO, basic, state)) return null
+        return BasicInfo(
+            attributes = basic.get(ValueLayout.JAVA_INT, WindowsFileIdentityConstants.ATTRIBUTES_OFFSET),
+            lastWriteTime = basic.get(ValueLayout.JAVA_LONG, WindowsFileIdentityConstants.LAST_WRITE_TIME_OFFSET),
+        )
+    }
+
+    fun read(handle: MemorySegment, arena: Arena): String? {
+        val identity = arena.allocate(
+            WindowsFileIdentityConstants.FILE_ID_INFO_SIZE,
+            WindowsFileIdentityConstants.ALIGNMENT,
+        )
+        val state = arena.allocate(stateLayout)
+        if (!query(handle, WindowsFileIdentityConstants.FILE_ID_INFO, identity, state)) return null
+        return "windows:" + HexFormat.of().formatHex(identity.toArray(ValueLayout.JAVA_BYTE))
     }
 
     private fun query(handle: MemorySegment, kind: Int, result: MemorySegment, state: MemorySegment): Boolean {
@@ -108,7 +125,7 @@ internal object WindowsFileIdentity {
         return true
     }
 
-    private fun fail(error: Int): Nothing {
+    fun fail(error: Int): Nothing {
         val failure = when (error) {
             WindowsFileIdentityConstants.ERROR_ACCESS_DENIED -> AccessDeniedException(null)
 
@@ -119,4 +136,6 @@ internal object WindowsFileIdentity {
         }
         throw failure
     }
+
+    internal data class BasicInfo(val attributes: Int, val lastWriteTime: Long)
 }

@@ -9,6 +9,7 @@ internal object WindowsFileIdentityConstants {
     const val FILE_ID_INFO_SIZE = 24L
     const val FILE_BASIC_INFO = 0
     const val FILE_BASIC_INFO_SIZE = 40L
+    const val LAST_WRITE_TIME_OFFSET = 16L
     const val ATTRIBUTES_OFFSET = 32L
     const val REPARSE_POINT = 0x400
     const val WCHAR_SIZE = 2L
