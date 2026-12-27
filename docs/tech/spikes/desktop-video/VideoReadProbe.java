@@ -1,4 +1,4 @@
-// Standalone probe, JDK 25 on x64. Only use the generated, silent 16-second MP4 fixture.
+// Standalone probe, JDK 25 on x64. Only use the generated, silent 70-second MP4 fixture.
 import java.lang.foreign.*;
 import java.lang.invoke.*;
 import java.nio.channels.FileChannel;
@@ -109,12 +109,17 @@ public final class VideoReadProbe {
                 call("media_player_set_pause", FunctionDescriptor.ofVoid(ADDRESS, JAVA_INT), player, 1);
                 Thread.sleep(250);
                 int before = frames.get();
-                call("media_player_set_time", FunctionDescriptor.ofVoid(ADDRESS, JAVA_LONG), player, 8000L);
+                int beforeSeek = seeks.get();
+                call("media_player_set_time", FunctionDescriptor.ofVoid(ADDRESS, JAVA_LONG), player, 60000L);
                 call("media_player_set_pause", FunctionDescriptor.ofVoid(ADDRESS, JAVA_INT), player, 0);
-                await(() -> frames.get() >= before + 4);
+                await(() -> seeks.get() > beforeSeek);
+                int afterSeek = frames.get();
+                await(() -> frames.get() >= Math.max(before, afterSeek) + 4);
                 long time = (long) call("media_player_get_time", FunctionDescriptor.of(JAVA_LONG, ADDRESS), player);
-                System.out.printf("frames=%d reads=%d seeks=%d time_ms=%d%n",frames.get(), reads.get(), seeks.get(), time);
-                if (time < 7000 || seeks.get() == 0) throw new IllegalStateException("Seek failed");
+                System.out.printf("frames=%d reads=%d seeks=%d initial_seeks=%d time_ms=%d%n",
+                        frames.get(), reads.get(), seeks.get(), beforeSeek, time);
+                if (time < 59000 || time > 62000 || seeks.get() <= beforeSeek)
+                    throw new IllegalStateException("Seek failed");
                 allowed = false;
                 call("media_player_set_time", FunctionDescriptor.ofVoid(ADDRESS, JAVA_LONG), player, 1000L);
                 await(() -> refused);
@@ -144,8 +149,9 @@ public final class VideoReadProbe {
         if (vlc.equals(NIL)) throw new IllegalStateException("LibVLC setup failed");
         try (var file = FileChannel.open(Path.of(args[1]), StandardOpenOption.READ, LinkOption.NOFOLLOW_LINKS)) {
             input = file;
-            try { play(vlc); }
-            finally { call("release", FunctionDescriptor.ofVoid(ADDRESS), vlc); }
+            play(vlc);
+        } finally {
+            call("release", FunctionDescriptor.ofVoid(ADDRESS), vlc);
         }
         int stopped = frames.get();
         Thread.sleep(300);

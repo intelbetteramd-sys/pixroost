@@ -12,7 +12,7 @@ x64 с модулями. Проверить опубликованную кон�
 Из этой папки в PowerShell, указав каталог распакованного VLC в `VLC_HOME`:
 
 ```powershell
-ffmpeg -nostdin -loglevel error -f lavfi -i 'testsrc2=duration=16:size=640x360:rate=24' -vcodec libx264 -pix_fmt yuv420p -profile:v baseline -threads 2 -b:v 12M -minrate 12M -maxrate 12M -bufsize 12M -x264-params nal-hrd=cbr -g 24 -movflags +faststart -an SeekMotion.mp4
+ffmpeg -nostdin -loglevel error -f lavfi -i 'testsrc2=duration=70:size=640x360:rate=24' -vcodec libx264 -pix_fmt yuv420p -profile:v baseline -threads 2 -b:v 12M -minrate 12M -maxrate 12M -bufsize 12M -x264-params nal-hrd=cbr -g 24 -movflags +faststart -an LongMotion.mp4
 $root = (Resolve-Path -LiteralPath $env:VLC_HOME).Path
 $java = (Get-Command java.exe).Source
 $oldPath = $env:PATH
@@ -20,7 +20,7 @@ $oldPlugins = $env:VLC_PLUGIN_PATH
 try {
     $env:PATH = "$root;$env:SystemRoot\System32"
     $env:VLC_PLUGIN_PATH = "$root\plugins"
-    & $java --enable-native-access=ALL-UNNAMED VideoReadProbe.java "$root\libvlc.dll" SeekMotion.mp4
+    & $java --enable-native-access=ALL-UNNAMED VideoReadProbe.java "$root\libvlc.dll" LongMotion.mp4
 } finally {
     $env:PATH = $oldPath
     $env:VLC_PLUGIN_PATH = $oldPlugins
@@ -31,10 +31,12 @@ try {
 
 Проверено на Windows x64, JDK 25.0.4 и отдельной распакованной сборке
 [VideoLAN 3.0.24](https://downloads.videolan.org/videolan/vlc/3.0.24/win64/).
-Синтетический немой MP4 длительностью 16 с и размером 23 854 058 байт.
+Синтетический немой MP4 длительностью 70 с и размером 104 862 428 байт.
 Путь передан только Java. Данные идут из одного FileChannel через обратные вызовы FFM,
-вывод в память RV32 320×180. В контрольном прогоне до отзыва доступа зафиксированы
-14 кадров, 491 чтение, 3 обращения к seek и время 8000 мс после паузы и перемотки.
+вывод в память RV32 320×180. В трёх последовательных прогонах до отзыва доступа зафиксированы
+17–18 кадров, 440–445 чтений, 3 обращения к seek и время 60 000 мс после паузы и перемотки.
+Первые два seek происходят при открытии. Проверка ждёт дополнительного seek, ещё четырёх кадров
+и позиции в интервале от 59 до 62 секунд.
 Точные числа зависят от планирования. При отзыве доступа тест запрашивает переход к началу ролика
 и ждёт настоящего обращения движка, отклонённого обработчиком чтения или перемотки.
 Обратный вызов закрытия произошёл один раз, канал закрыт, счётчик кадров после остановки не менялся.
