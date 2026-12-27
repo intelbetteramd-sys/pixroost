@@ -7,11 +7,13 @@ import android.database.MatrixCursor
 import android.net.Uri
 import android.provider.MediaStore
 
-internal class RecordingMediaProvider : ContentProvider() {
+internal open class RecordingMediaProvider : ContentProvider() {
     val queries = mutableListOf<Pair<String?, List<String>?>>()
     val cursors = mutableListOf<Cursor>()
     var returnNull = false
     var denied = false
+    var generation = 5L
+    var mimeType: String? = null
     var rowCount = 1
     var truncateAfter: Int? = null
     var onMove: (Int) -> Unit = {}
@@ -43,7 +45,8 @@ internal class RecordingMediaProvider : ContentProvider() {
                     columns.map { column ->
                         when (column) {
                             MediaStore.MediaColumns._ID -> 42L + row
-                            MediaStore.MediaColumns.GENERATION_MODIFIED -> 5L
+                            MediaStore.MediaColumns.GENERATION_MODIFIED -> generation
+                            MediaStore.MediaColumns.MIME_TYPE -> mimeType
                             else -> null
                         }
                     },

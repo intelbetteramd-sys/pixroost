@@ -46,4 +46,20 @@ interface AssetDao {
 
     @Query("UPDATE asset SET best_instance_id = :instanceId WHERE id = :id AND best_instance_id IS NOT :instanceId")
     suspend fun setBestInstance(id: Long, instanceId: Long?)
+
+    @Query(
+        """
+        SELECT instance.asset_id AS assetId, instance.source_id AS sourceId, instance.remote_key AS remoteKey,
+            instance.revision, asset.media_type AS mediaType, instance.file_name AS fileName
+        FROM instance JOIN source ON source.id = instance.source_id
+        JOIN asset ON asset.id = instance.asset_id
+        WHERE instance.asset_id = :assetId AND instance.state = 'PRESENT' AND instance.is_accessible = 1
+            AND source.status != 'DISABLED'
+            AND source.kind = 'DEVICE_GALLERY' AND asset.media_type = 'VIDEO'
+            AND instance.quality IN ('ORIGINAL', 'UNKNOWN')
+            AND TRIM(instance.revision, char(9, 10, 11, 12, 13, 32)) != ''
+        ORDER BY CASE WHEN instance.quality = 'ORIGINAL' THEN 0 ELSE 1 END, instance.id LIMIT 1
+        """,
+    )
+    suspend fun getGalleryVideoCandidate(assetId: Long): LibraryOriginalRow?
 }

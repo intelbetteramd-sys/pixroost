@@ -7,6 +7,7 @@ import android.os.Build
 import android.os.CancellationSignal
 import android.os.ParcelFileDescriptor
 import android.provider.MediaStore
+import app.pixroost.core.result.AppResult
 import app.pixroost.sources.api.domain.model.RemoteRef
 import app.pixroost.sources.api.domain.model.SourceMedia
 import app.pixroost.sources.gallery.data.model.GallerySnapshot
@@ -27,6 +28,7 @@ class AndroidMediaStoreGateway(context: Context, private val sourceId: Long) : M
     private val context = context.applicationContext
     private val resolver = this.context.contentResolver
     private val thumbnails = AndroidGalleryThumbnails(resolver)
+    private val originals = AndroidGalleryOriginals(this.context, sourceId, ::find)
 
     init {
         require(sourceId > 0) { "Source ID must be positive" }
@@ -133,50 +135,13 @@ class AndroidMediaStoreGateway(context: Context, private val sourceId: Long) : M
         }
     }
 
+    /** Call on IO. Transfer ownership safely across dispatchers and close the descriptor after player release. */
+    suspend fun openVideo(ref: RemoteRef): AppResult<ParcelFileDescriptor> = originals.openVideo(ref)
+
     override suspend fun open(ref: RemoteRef): RawSource {
         val key = ref.takeIf { it.sourceId == sourceId }?.key?.let(MediaStoreKey::parse)
             ?: throw GalleryMissingException()
-        return suspendCancellableCoroutine { continuation ->
-            val signal = CancellationSignal()
-            continuation.invokeOnCancellation { signal.cancel() }
-            try {
-                val source = guard {
-                    val uri = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                        MediaStore.setRequireOriginal(key.uri())
-                    } else {
-                        key.uri()
-                    }
-                    ParcelFileDescriptor.AutoCloseInputStream(openOriginal(uri, signal)).asSource()
-                }
-                continuation.resume(source, onCancellation = { _, value, _ -> value.close() })
-            } catch (error: Exception) {
-                continuation.resumeWithException(error)
-            }
-        }
-    }
-
-    private fun openOriginal(uri: Uri, signal: CancellationSignal): ParcelFileDescriptor {
-        val descriptor = resolver.openFileDescriptor(uri, "r", signal) ?: throw FileNotFoundException()
-        var original: ParcelFileDescriptor? = null
-        var transferred = false
-        try {
-            original = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                MediaStore.getOriginalMediaFormatFileDescriptor(context, descriptor)
-            } else {
-                descriptor
-            }
-            if (original !== descriptor) descriptor.close()
-            transferred = true
-            return original
-        } finally {
-            if (!transferred) {
-                try {
-                    original?.takeIf { it !== descriptor }?.close()
-                } finally {
-                    descriptor.close()
-                }
-            }
-        }
+        return ParcelFileDescriptor.AutoCloseInputStream(originals.openDescriptor(key)).asSource()
     }
 
     private fun volumeNames(): Set<String> = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {

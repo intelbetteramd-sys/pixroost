@@ -32,10 +32,15 @@ internal object LibraryVisualFrame {
         }
     }
 
-    fun writePng(bitmap: ImageBitmap, name: String) {
-        val directory = Path.of(
-            System.getProperty(LibraryVisualConstants.OUTPUT_PROPERTY, LibraryVisualConstants.DEFAULT_OUTPUT_DIRECTORY),
-        ).toAbsolutePath().normalize()
+    fun writePng(
+        bitmap: ImageBitmap,
+        name: String,
+        outputDirectory: String = System.getProperty(
+            LibraryVisualConstants.OUTPUT_PROPERTY,
+            LibraryVisualConstants.DEFAULT_OUTPUT_DIRECTORY,
+        ),
+    ) {
+        val directory = Path.of(outputDirectory).toAbsolutePath().normalize()
         Files.createDirectories(directory)
         val output = directory.resolve("$name.png")
         Image.makeFromBitmap(bitmap.asSkiaBitmap()).use { image ->

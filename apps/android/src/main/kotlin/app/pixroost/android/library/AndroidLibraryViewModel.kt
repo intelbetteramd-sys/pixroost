@@ -4,6 +4,10 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import app.pixroost.android.PixroostApplication
+import app.pixroost.android.library.video.GalleryVideoSource
+import app.pixroost.android.library.video.Media3VideoEngine
+import app.pixroost.android.library.video.VideoSession
+import app.pixroost.core.dispatchers.DefaultDispatcherProvider
 import app.pixroost.core.result.AppError
 import app.pixroost.core.result.AppResult
 import app.pixroost.core.result.StorageError
@@ -18,14 +22,26 @@ internal class AndroidLibraryViewModel(private val application: Application, sto
     constructor(application: Application) : this(application, (application as PixroostApplication).libraryStorage)
 
     val runtime = appCatching({ StorageError() }) { AndroidLibraryRuntime(storage.value, viewModelScope) }.getOrNull()
+    val video = runtime?.let {
+        VideoSession(GalleryVideoSource(application, it.connections), viewModelScope, DefaultDispatcherProvider.io) {
+                descriptor,
+                software,
+            ->
+            Media3VideoEngine(application, descriptor, software)
+        }
+    }
     private val observer = runtime?.let {
-        GalleryMediaObserver(application.contentResolver, storage.value::requestRefresh)
+        GalleryMediaObserver(application.contentResolver) {
+            video?.recheck()
+            storage.value.requestRefresh()
+        }
     }
     private val permissionState = MutableStateFlow(GalleryPermissionState())
     val permission = permissionState.asStateFlow()
     private var connectAfterSettings = false
 
     fun onResume() {
+        video?.setForeground(true)
         if (!updatePermission()) return
         if (connectAfterSettings) {
             connectAfterSettings = false
@@ -36,15 +52,18 @@ internal class AndroidLibraryViewModel(private val application: Application, sto
     }
 
     fun onPause() {
+        video?.setForeground(false)
         runtime?.photo?.pause()
         permissionState.update { it.copy(canShowPreviews = false) }
     }
 
     fun onOriginalPermissionResult() {
         updatePermission()
+        video?.retry()
     }
 
     fun onPermissionResult() {
+        video?.retry()
         if (updatePermission(deniedByUser = true)) {
             runtime?.connect()
         }
@@ -70,6 +89,7 @@ internal class AndroidLibraryViewModel(private val application: Application, sto
 
     override fun onCleared() {
         try {
+            video?.close()
             observer?.unregister()
         } finally {
             super.onCleared()

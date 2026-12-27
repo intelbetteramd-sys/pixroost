@@ -140,4 +140,16 @@
     <string name="photo_fit">Fit photo to window</string>
     <string name="photo_zoom_in">Zoom in</string>
     <string name="photo_scale">Zoom %1$s</string>
+    <string name="video_close">Close video</string>
+    <string name="video_play">Play</string>
+    <string name="video_pause">Pause</string>
+    <string name="video_resume">Resume</string>
+    <string name="video_replay">Replay</string>
+    <string name="video_seek">Playback position</string>
+    <string name="video_position">%1$s of %2$s</string>
+    <string name="video_access">Allow access to this video in settings.</string>
+    <string name="video_metadata">To play the original video, allow access to the location stored in its metadata. Pixroost doesn’t request your current location.</string>
+    <string name="video_missing">Couldn’t find this video in the gallery.</string>
+    <string name="video_unsupported">This device doesn’t support the video format.</string>
+    <string name="video_playback">Couldn’t play the video. Try again.</string>
 </resources>

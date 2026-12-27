@@ -146,4 +146,16 @@
     <string name="photo_fit">Вписать фото в окно</string>
     <string name="photo_zoom_in">Увеличить</string>
     <string name="photo_scale">Масштаб %1$s</string>
+    <string name="video_close">Закрыть видео</string>
+    <string name="video_play">Воспроизвести</string>
+    <string name="video_pause">Пауза</string>
+    <string name="video_resume">Продолжить</string>
+    <string name="video_replay">Сначала</string>
+    <string name="video_seek">Позиция воспроизведения</string>
+    <string name="video_position">%1$s из %2$s</string>
+    <string name="video_access">Разрешите доступ к этому видео в настройках.</string>
+    <string name="video_metadata">Чтобы воспроизвести оригинал видео, разрешите доступ к месту съёмки в метаданных. Pixroost не запрашивает ваше текущее местоположение.</string>
+    <string name="video_missing">Не удалось найти видео в галерее.</string>
+    <string name="video_unsupported">Устройство не поддерживает формат этого видео.</string>
+    <string name="video_playback">Не удалось воспроизвести видео. Попробуйте ещё раз.</string>
 </resources>

@@ -181,6 +181,43 @@ class LibraryOriginalTest {
         assertNull(updates.receive())
     }
 
+    @Test
+    fun `video observation only follows accessible pinned gallery copies`() = runTest {
+        val gallery = fixture.connect(SourceKind.DEVICE_GALLERY)
+        val asset = database.assetDao().insert(AssetEntity(mediaType = MediaType.VIDEO))
+        addCopy(asset, fixture.connect(), "folder")
+        addCopy(asset, gallery, "reduced", InstanceQuality.REDUCED)
+        addCopy(asset, gallery, "missing", state = InstanceState.MISSING)
+        addCopy(asset, gallery, "trashed", state = InstanceState.TRASHED)
+        addCopy(asset, gallery, "null", revision = null)
+        addCopy(asset, gallery, "blank", revision = "\t ")
+        val updates = Channel<LibraryOriginal?>(Channel.UNLIMITED)
+        backgroundScope.launch { fixture.library.observeGalleryVideo(asset).collect { updates.send(it) } }
+        assertNull(updates.receive())
+
+        addCopy(asset, gallery, "fallback", InstanceQuality.UNKNOWN)
+        val fallback = assertNotNull(updates.receive())
+        assertEquals(SourceMediaType.VIDEO, fallback.type)
+        assertEquals(RemoteRef(gallery, "fallback", "r1"), fallback.ref)
+        val preferred = addCopy(asset, gallery, "preferred")
+        assertEquals("preferred", updates.receive()?.ref?.key)
+        database.instanceIndexDao().setAccessibility(listOf(preferred), accessible = false)
+        assertEquals(fallback, updates.receive())
+        val source = assertNotNull(database.sourceDao().getById(gallery))
+        database.sourceDao().update(source.copy(status = SourceStatus.DISABLED))
+        assertNull(updates.receive())
+    }
+
+    @Test
+    fun `gallery photos and live photos are never video candidates`() = runTest {
+        val gallery = fixture.connect(SourceKind.DEVICE_GALLERY)
+        for (type in listOf(MediaType.PHOTO, MediaType.LIVE_PHOTO)) {
+            val asset = database.assetDao().insert(AssetEntity(mediaType = type))
+            addCopy(asset, gallery, type.name)
+            assertNull(fixture.library.observeGalleryVideo(asset).first())
+        }
+    }
+
     private suspend fun addCopy(
         asset: Long,
         source: Long,
