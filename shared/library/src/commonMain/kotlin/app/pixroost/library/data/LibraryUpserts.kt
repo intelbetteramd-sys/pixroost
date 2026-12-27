@@ -29,33 +29,65 @@ internal class LibraryUpserts(
         val verified = verifiedCopy(previous, changed)
         val sha = verified?.sha256 ?: reportedSha
         val assetId = resolveAsset(media, previous, oldAsset, sha, changed)
-        val copy = InstanceEntity(
-            id = previous?.id ?: 0,
-            assetId = assetId,
-            sourceId = media.ref.sourceId,
-            remoteKey = media.ref.key,
-            fileId = media.fileId,
-            fileName = media.fileName,
-            mimeType = media.mimeType,
-            sizeBytes = media.sizeBytes,
-            md5 = parseReportedHex(media.md5, LibraryConstants.MD5_HEX_LENGTH),
-            sha256 = sha,
-            providerHash = media.providerHash,
-            quality = LibraryMappings.quality(media.quality),
-            modifiedAt = media.modifiedAt?.toEpochMilliseconds(),
-            revision = media.ref.revision,
-            hashedRevision = verified?.hashedRevision,
-            inSharedFolder = media.inSharedFolder,
-            state = InstanceState.PRESENT,
-            verifiedAt = verified?.verifiedAt,
-            lastSeenAt = seenAt,
-            // A replayed FULL page preserves the published mask until the full stream succeeds.
-            isAccessible = full == null || published,
-        )
+        val copy = copy(media, assetId, seenAt, sha, previous, verified, full == null || published)
         if (previous == null) instances.insert(copy) else instances.update(copy)
         affectedAssets.add(assetId)
         if (oldAsset != null) affectedAssets.add(oldAsset.id)
     }
+
+    /** Only independent, brand-new keys can bypass the ordered upsert and its verification checks. */
+    suspend fun insertNew(batch: List<SourceMedia>, seenAt: Long, affected: MutableSet<Long>): Boolean {
+        val keys = batch.map { it.ref.key }
+        val reported = batch.mapNotNull { it.sha256?.lowercase() }
+        val repeated = keys.distinct().size != keys.size || reported.distinct().size != reported.size
+        val hashes = batch.map { parseReportedHex(it.sha256, LibraryConstants.SHA256_HEX_LENGTH) }
+        if (repeated || assets.hasIndexedCopies(batch.first().ref.sourceId, keys, hashes.filterNotNull())) return false
+
+        val ids = assets.insertNewAssets(batch.map(::metadata))
+        instances.insertNewCopies(batch.mapIndexed { index, media -> copy(media, ids[index], seenAt, hashes[index]) })
+        affected.addAll(ids)
+        return true
+    }
+
+    private fun metadata(media: SourceMedia) = AssetEntity(
+        mediaType = LibraryMappings.mediaType(media.type),
+        takenAt = media.takenAt?.toEpochMilliseconds(),
+        width = media.width,
+        height = media.height,
+        durationMs = media.durationMillis,
+    )
+
+    private fun copy(
+        media: SourceMedia,
+        assetId: Long,
+        seenAt: Long,
+        sha: ByteArray?,
+        previous: InstanceEntity? = null,
+        verified: InstanceEntity? = null,
+        accessible: Boolean = false,
+    ) = InstanceEntity(
+        id = previous?.id ?: 0,
+        assetId = assetId,
+        sourceId = media.ref.sourceId,
+        remoteKey = media.ref.key,
+        fileId = media.fileId,
+        fileName = media.fileName,
+        mimeType = media.mimeType,
+        sizeBytes = media.sizeBytes,
+        md5 = parseReportedHex(media.md5, LibraryConstants.MD5_HEX_LENGTH),
+        sha256 = sha,
+        providerHash = media.providerHash,
+        quality = LibraryMappings.quality(media.quality),
+        modifiedAt = media.modifiedAt?.toEpochMilliseconds(),
+        revision = media.ref.revision,
+        hashedRevision = verified?.hashedRevision,
+        inSharedFolder = media.inSharedFolder,
+        state = InstanceState.PRESENT,
+        verifiedAt = verified?.verifiedAt,
+        lastSeenAt = seenAt,
+        // A replayed FULL page preserves the published mask until the full stream succeeds.
+        isAccessible = accessible,
+    )
 
     private fun verifiedCopy(previous: InstanceEntity?, changed: Boolean) = previous?.takeIf {
         !changed && it.revision != null && it.hashedRevision == it.revision && it.verifiedAt != null &&
@@ -69,13 +101,7 @@ internal class LibraryUpserts(
         sha: ByteArray?,
         changed: Boolean,
     ): Long {
-        val metadata = AssetEntity(
-            mediaType = LibraryMappings.mediaType(media.type),
-            takenAt = media.takenAt?.toEpochMilliseconds(),
-            width = media.width,
-            height = media.height,
-            durationMs = media.durationMillis,
-        )
+        val metadata = metadata(media)
         // Another source may have created an asset while this copy was missing.
         val matchAgain = previous?.sha256 == null || previous.state == InstanceState.MISSING || changed
         val exact = if (sha != null && matchAgain) {

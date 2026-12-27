@@ -11,7 +11,6 @@ import app.pixroost.core.result.appCatching
 import app.pixroost.sources.api.domain.OriginalSource
 import app.pixroost.sources.api.domain.model.Capability
 import app.pixroost.sources.api.domain.model.ChangeBatch
-import app.pixroost.sources.api.domain.model.InventoryCoverage
 import app.pixroost.sources.api.domain.model.RemoteRef
 import app.pixroost.sources.api.domain.model.SourceKind
 import app.pixroost.sources.api.domain.model.SourceMedia
@@ -24,8 +23,6 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.io.RawSource
 import kotlin.coroutines.cancellation.CancellationException
@@ -54,41 +51,32 @@ class GalleryMediaSource(
     override val capabilities: Set<Capability> get() = setOf(Capability.READ, Capability.DELTA, Capability.THUMBNAILS)
 
     private val scanner = GalleryScanner(id, gateway)
-    private val checkpointMutex = Mutex()
-    private val checkpoints = linkedMapOf<SyncCursor, GalleryScanner.Checkpoint>()
-    private val knownVolumeNames = knownVolumes.toMutableSet()
+    private val checkpoints = GalleryCheckpoints(id, knownVolumes)
 
     /** Persist this union after a scan so a disconnected volume remains known after process recreation. */
-    suspend fun knownVolumes(): Set<String> = checkpointMutex.withLock { knownVolumeNames.toSet() }
+    suspend fun knownVolumes(): Set<String> = checkpoints.knownVolumes()
 
     override fun changes(cursor: SyncCursor?): Flow<AppResult<ChangeBatch>> = flow {
-        val context = currentCoroutineContext()
-        context.ensureActive()
+        currentCoroutineContext().ensureActive()
         val result = appCatching(::mapError) {
-            val previous = cursor?.let {
-                checkpointMutex.withLock { checkpoints[it] } ?: throw InvalidGalleryCursorException()
-            }
-            val known = checkpointMutex.withLock { knownVolumeNames.toSet() }
-            val scan = withContext(dispatchers.io) { scanner.scan(previous, known) }
-            checkpointMutex.withLock {
-                context.ensureActive()
-                check(
-                    scan.batch.coverage != InventoryCoverage.COMPLETE || scan.volumeNames.containsAll(knownVolumeNames),
-                ) {
-                    "The scan does not cover all currently known volumes"
-                }
-                knownVolumeNames.addAll(scan.volumeNames)
-                val next = scan.batch.nextCursor
-                if (next != null && scan.checkpoint != null) {
-                    checkpoints[next] = scan.checkpoint
-                    if (checkpoints.size > GalleryConstants.MAX_CHECKPOINTS) {
-                        checkpoints.remove(checkpoints.keys.first())
+            val previous = cursor?.let { checkpoints.previous(it) }
+            val scan = withContext(dispatchers.io) { scanner.scan(previous, checkpoints.knownVolumes()) }
+            checkpoints.begin(scan)
+            scan
+        }
+        when (result) {
+            is AppResult.Failure -> emit(result)
+
+            is AppResult.Success -> {
+                val scan = result.value
+                scan.pages.emitTo(this) {
+                    appCatching(::mapError) {
+                        if (scan.pages.multiplePages) withContext(dispatchers.io) { scanner.verifyBoundary(scan) }
+                        checkpoints.finish(scan)
                     }
                 }
             }
-            scan.batch
         }
-        emit(result)
     }
 
     override suspend fun quota(): AppResult<SourceQuota?> {

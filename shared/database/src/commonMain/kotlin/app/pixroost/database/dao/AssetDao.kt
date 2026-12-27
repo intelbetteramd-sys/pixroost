@@ -13,6 +13,21 @@ interface AssetDao {
     @Insert
     suspend fun insert(asset: AssetEntity): Long
 
+    @Insert
+    suspend fun insertNewAssets(assets: List<AssetEntity>): List<Long>
+
+    /** Conservative fast-path guard. Any possible match goes through individual reconciliation. */
+    @Query(
+        """
+        SELECT EXISTS(SELECT 1 FROM instance WHERE source_id = :sourceId AND remote_key IN (:keys))
+            OR EXISTS(SELECT 1 FROM instance WHERE sha256 IN (:hashes) AND state = 'PRESENT')
+        """,
+    )
+    suspend fun hasIndexedCopies(sourceId: Long, keys: List<String>, hashes: List<ByteArray>): Boolean
+
+    @Query(InstanceBestCopyQueryConstants.UPDATE_BEST)
+    suspend fun refreshBestInstances(assetIds: List<Long>)
+
     @Update
     suspend fun update(asset: AssetEntity)
 

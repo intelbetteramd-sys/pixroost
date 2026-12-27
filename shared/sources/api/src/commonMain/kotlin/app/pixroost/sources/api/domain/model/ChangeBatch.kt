@@ -3,6 +3,7 @@ package app.pixroost.sources.api.domain.model
 /**
  * One ordered page of a finite synchronization cycle. Commit its cursor only with its data.
  * Only the final successful page has [isComplete]. A failed or cancelled FULL scan cannot establish absence.
+ * A non-final cursor can be a transient page token. Only the final cursor may be saved for another cycle.
  * FULL pages carry an inventory, not removals; DELTA removals only update the index, never delete user files.
  * ACCESSIBLE_ONLY cannot establish absence even when the visible inventory is complete.
  */

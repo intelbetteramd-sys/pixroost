@@ -13,6 +13,8 @@ kotlin {
             api(project(":shared:sources:previews"))
         }
         getByName("desktopTest").dependencies {
+            implementation(project(":shared:library"))
+            implementation(project(":shared:sources:gallery"))
             implementation(libs.kotlinx.coroutines.test)
         }
     }

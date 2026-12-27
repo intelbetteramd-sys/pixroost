@@ -4,15 +4,14 @@ import app.pixroost.core.dispatchers.DispatcherProvider
 import app.pixroost.core.result.AppResult
 import app.pixroost.core.result.NotFoundError
 import app.pixroost.core.result.appCatching
+import app.pixroost.sources.api.data.CheckpointHistory
 import app.pixroost.sources.api.domain.OriginalSource
 import app.pixroost.sources.api.domain.model.Capability
 import app.pixroost.sources.api.domain.model.ChangeBatch
-import app.pixroost.sources.api.domain.model.InventoryCoverage
 import app.pixroost.sources.api.domain.model.RemoteRef
 import app.pixroost.sources.api.domain.model.SourceKind
 import app.pixroost.sources.api.domain.model.SourceQuota
 import app.pixroost.sources.api.domain.model.SyncCursor
-import app.pixroost.sources.api.domain.model.SyncMode
 import app.pixroost.sources.previews.domain.PreviewConstants
 import app.pixroost.sources.previews.domain.PreviewSource
 import kotlinx.coroutines.NonCancellable
@@ -28,7 +27,6 @@ import java.nio.file.Files
 import java.nio.file.LinkOption
 import java.nio.file.Path
 import java.nio.file.attribute.BasicFileAttributes
-import java.util.UUID
 
 /** Read-only desktop source. Persist [attachedRootIdentity] with its index and supply it when recreating the source. */
 class FolderMediaSource internal constructor(
@@ -79,7 +77,7 @@ class FolderMediaSource internal constructor(
 
     private val rootIdentity = FolderRootIdentity(expectedRootIdentity)
     private val mutex = Mutex()
-    private val checkpoints = linkedMapOf<SyncCursor, FolderSnapshot>()
+    private val checkpoints = CheckpointHistory<FolderSnapshot>(id)
 
     override fun changes(cursor: SyncCursor?): Flow<AppResult<ChangeBatch>> = flow {
         val result = appCatching(FolderErrors::map) {
@@ -92,26 +90,39 @@ class FolderMediaSource internal constructor(
                 }
                 throw InvalidFolderCursorException()
             }
-            val snapshot = withContext(dispatchers.io) {
-                files.scan { identity ->
+            val scan = withContext(dispatchers.io) {
+                val snapshot = files.scan { identity ->
                     if (expectedRootIdentity == null && previous != null && previous.rootIdentity != identity) {
                         throw InvalidFolderCursorException()
                     }
                     rootIdentity.verify(identity)
                 }
+                FolderScan(id, previous, snapshot)
             }
-            val batch = batch(previous, snapshot)
             mutex.withLock {
                 currentCoroutineContext().ensureActive()
-                rootIdentity.attach(snapshot.rootIdentity)
-                batch.nextCursor?.let { next ->
-                    checkpoints[next] = snapshot.copy(items = snapshot.items.toList())
-                    if (checkpoints.size > FolderConstants.MAX_CHECKPOINTS) checkpoints.remove(checkpoints.keys.first())
-                }
+                rootIdentity.attach(scan.rootIdentity)
             }
-            batch
+            scan
         }
-        emit(result)
+        when (result) {
+            is AppResult.Failure -> emit(result)
+
+            is AppResult.Success -> {
+                val scan = result.value
+                scan.pages.emitTo(this) { finishScan(scan) }
+            }
+        }
+    }
+
+    private suspend fun finishScan(scan: FolderScan): AppResult<SyncCursor?> = appCatching(FolderErrors::map) {
+        if (scan.pages.multiplePages) {
+            withContext(dispatchers.io) { rootIdentity.verify(files.rootIdentity()) }
+        }
+        mutex.withLock {
+            currentCoroutineContext().ensureActive()
+            scan.checkpoint?.let { checkpoints.remember(it, it.items.size) }
+        }
     }
 
     /** A cold live stream of rescan hints, separate from finite changes(); cancellation releases its watcher. */
@@ -202,24 +213,5 @@ class FolderMediaSource internal constructor(
                 withContext(NonCancellable + dispatchers.io) { appCatching { stream.close() } }
             }
         }
-    }
-
-    private fun batch(previous: FolderSnapshot?, current: FolderSnapshot): ChangeBatch {
-        if (previous != null && previous.rootIdentity != current.rootIdentity) throw InvalidFolderCursorException()
-        val before = previous?.items.orEmpty().associateBy { it.ref.key }
-        val after = current.items.associateBy { it.ref.key }
-        check(after.size == current.items.size) { "A folder inventory contains duplicate keys" }
-        check(current.items.all { it.ref.sourceId == id }) { "Folder items belong to another source" }
-        val complete = current.rootIdentity != null && current.coverage == InventoryCoverage.COMPLETE
-        val full = previous == null || !complete
-        return ChangeBatch(
-            sourceId = id,
-            mode = if (full) SyncMode.FULL else SyncMode.DELTA,
-            upserts = if (full) current.items else current.items.filter { before[it.ref.key] != it },
-            removed = if (complete) before.filterKeys { it !in after }.values.map { it.ref } else emptyList(),
-            nextCursor = if (complete) SyncCursor(id, UUID.randomUUID().toString()) else null,
-            isComplete = true,
-            coverage = if (complete) InventoryCoverage.COMPLETE else InventoryCoverage.ACCESSIBLE_ONLY,
-        )
     }
 }
