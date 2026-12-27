@@ -126,6 +126,33 @@ class LibraryBoundedWindowTest {
         assertFalse(feed.state.value.canReturnToLatest)
     }
 
+    @Test
+    fun `automatic append rechecks the first visible card after a revision change`() = runTest {
+        val source = pages()
+        val feed = LibraryFeedController(source, backgroundScope, TimeZone.UTC)
+        runCurrent()
+        repeat(2) {
+            feed.loadMore()
+            runCurrent()
+        }
+        feed.move(500)
+        val gate = CompletableDeferred<LibraryPage>()
+        source.readPage = { _, _ -> gate.await() }
+        feed.loadMore(automatic = true)
+        runCurrent()
+        source.readPage = { after, _ -> page(after?.assetId?.minus(1) ?: 599L) }
+        source.invalidations.emit(Unit)
+        runCurrent()
+        gate.complete(page(300))
+        runCurrent()
+        assertEquals((599L downTo 300L).toList(), feed.ids())
+        assertEquals(500L, feed.state.value.anchor?.cursor?.assetId)
+        assertFalse(LibraryFeedPaging.canAutoAppend(feed.state.value))
+        feed.loadMore()
+        runCurrent()
+        assertEquals((499L downTo 200L).toList(), feed.ids())
+    }
+
     private fun pages() = FakeLibraryFeedDataSource().apply {
         readPage = { after, _ -> page(after?.assetId?.minus(1) ?: 600L) }
         readNewer = { before, query ->

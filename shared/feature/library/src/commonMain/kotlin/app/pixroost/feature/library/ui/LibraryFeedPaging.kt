@@ -12,6 +12,17 @@ import kotlinx.datetime.TimeZone
 
 /** At most three pages stay in the published grid. Clip only the side opposite the requested edge. */
 internal object LibraryFeedPaging {
+    /** Recheck this condition after a revision change, not just when the footer appeared. */
+    fun canAutoAppend(state: LibraryFeedState): Boolean {
+        val size = state.groups.sumOf { it.items.size }
+        val evicted = size + LibraryFeedWindow.PAGE_SIZE - LibraryFeedWindow.MAX_ITEMS
+        val anchor = state.anchor?.cursor
+        return evicted <= 0 || (
+            anchor != null && state.groups.asSequence().flatMap { it.items.asSequence() }
+                .take(evicted).none { it.assetId == anchor.assetId }
+            )
+    }
+
     fun approachingHead(state: LibraryFeedState, anchor: LibraryFeedAnchor?): Boolean {
         if (!state.canReturnToLatest || state.loading || state.error != null) return false
         val old = state.anchor?.cursor
@@ -27,20 +38,20 @@ internal object LibraryFeedPaging {
 
     suspend fun extend(
         loaded: LibraryFeedRead,
-        newer: Boolean,
+        request: LibraryFeedLoad.Extend,
         data: LibraryFeedDataSource,
         timeZone: TimeZone,
     ): LibraryFeedRead {
+        val newer = request.newer
+        if (!newer && request.automatic && !canAutoAppend(loaded.state)) return loaded
         val query = LibraryQuery(loaded.state.filter)
         val limit = LibraryFeedWindow.PAGE_SIZE
         val first = loaded.state.groups.firstOrNull()?.items?.firstOrNull()
-        val cursor = (if (newer) first?.cursor() else loaded.next) ?: return loaded
-        return if (newer) {
-            val page = data.getPreviousPage(limit, cursor, timeZone, query)
-            prepend(loaded, page)
-        } else {
-            val page = data.getPage(limit, cursor, timeZone, query)
-            append(loaded, page)
+        val cursor = if (newer) first?.cursor() else loaded.next
+        return when {
+            cursor == null -> loaded
+            newer -> prepend(loaded, data.getPreviousPage(limit, cursor, timeZone, query))
+            else -> append(loaded, data.getPage(limit, cursor, timeZone, query))
         }
     }
 

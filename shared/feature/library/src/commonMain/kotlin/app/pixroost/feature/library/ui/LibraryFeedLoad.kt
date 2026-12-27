@@ -16,7 +16,12 @@ internal sealed interface LibraryFeedLoad {
         val extend: Extend? = null,
     ) : LibraryFeedLoad
     data class Seek(val monthStart: LocalDate?) : LibraryFeedLoad
-    data class Extend(val newer: Boolean, val next: LibraryCursor?, val origin: LibraryCursor?) : LibraryFeedLoad
+    data class Extend(
+        val newer: Boolean,
+        val next: LibraryCursor?,
+        val origin: LibraryCursor?,
+        val automatic: Boolean,
+    ) : LibraryFeedLoad
 
     fun revalidate(state: LibraryFeedState, window: LibraryFeedWindow): LibraryFeedLoad = if (this is Extend) {
         val returnedToTop = origin != null && state.anchor == null
@@ -40,7 +45,7 @@ internal sealed interface LibraryFeedLoad {
 
         is Extend -> {
             val current = LibraryFeedRead(state, next, previous, state.anchor?.cursor)
-            LibraryFeedPaging.extend(current, newer, data, timeZone)
+            LibraryFeedPaging.extend(current, this, data, timeZone)
         }
     }
 
@@ -71,6 +76,6 @@ internal sealed interface LibraryFeedLoad {
             anchor = if (reset) null else resolved.state.anchor,
         )
         val fresh = resolved.copy(state = loaded, readFor = state.anchor?.cursor)
-        return if (extend == null) fresh else LibraryFeedPaging.extend(fresh, extend.newer, data, timeZone)
+        return if (extend == null) fresh else LibraryFeedPaging.extend(fresh, extend, data, timeZone)
     }
 }

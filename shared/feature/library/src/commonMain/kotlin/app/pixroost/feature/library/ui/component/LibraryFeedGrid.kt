@@ -39,7 +39,7 @@ internal fun LibraryFeedGrid(
     presentation: LibraryGridPresentation,
     onJumpMonth: (LocalDate?) -> Unit,
     grid: LazyGridState,
-    onLoadMore: () -> Unit,
+    onLoadMore: (Boolean) -> Unit,
     onRetry: () -> Unit,
     onOpen: ((LibraryItem) -> Unit)?,
     selectedAssetId: Long?,

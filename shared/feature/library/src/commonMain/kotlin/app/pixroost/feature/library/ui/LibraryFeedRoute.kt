@@ -32,6 +32,7 @@ fun LibraryFeedRoute(
         state = state,
         onFilter = controller::selectFilter,
         onLoadMore = { controller.loadMore() },
+        onAutoLoadMore = { controller.loadMore(automatic = true) },
         onLoadNewer = { controller.loadMore(newer = true) },
         onJumpMonth = controller::jumpToMonth,
         onRetry = controller::retry,

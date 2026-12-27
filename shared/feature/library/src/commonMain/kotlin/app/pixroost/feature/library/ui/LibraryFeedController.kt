@@ -95,12 +95,8 @@ class LibraryFeedController(
         val current = state.value
         if (windowVersion != current.windowVersion) return@submit null
         mutableState.value = current.copy(anchor = anchor)
-        if (LibraryFeedPaging.approachingHead(
-                current,
-                anchor,
-            )
-        ) {
-            LibraryFeedLoad.Extend(true, cursor, anchor?.cursor)
+        if (LibraryFeedPaging.approachingHead(current, anchor)) {
+            LibraryFeedLoad.Extend(true, cursor, anchor?.cursor, automatic = true)
         } else {
             null
         }
@@ -117,13 +113,11 @@ class LibraryFeedController(
         }
     }
 
-    fun loadMore(newer: Boolean = false) = submit {
+    fun loadMore(newer: Boolean = false, automatic: Boolean = false) = submit {
         val current = state.value
         val available = if (newer) current.canReturnToLatest else cursor != null
-        if (available && !current.loading &&
-            current.error == null
-        ) {
-            LibraryFeedLoad.Extend(newer, cursor, current.anchor?.cursor)
+        if (available && !current.loading && current.error == null) {
+            LibraryFeedLoad.Extend(newer, cursor, current.anchor?.cursor, automatic)
         } else {
             null
         }
