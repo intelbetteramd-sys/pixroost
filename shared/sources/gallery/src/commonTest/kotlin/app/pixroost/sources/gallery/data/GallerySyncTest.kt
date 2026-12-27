@@ -4,6 +4,7 @@ import app.pixroost.core.result.AppResult
 import app.pixroost.core.result.InvalidCursorError
 import app.pixroost.core.result.PermissionDeniedError
 import app.pixroost.core.result.StorageError
+import app.pixroost.sources.api.data.ScanConstants
 import app.pixroost.sources.api.domain.model.ChangeBatch
 import app.pixroost.sources.api.domain.model.InventoryCoverage
 import app.pixroost.sources.api.domain.model.SyncCursor
@@ -219,7 +220,7 @@ class GallerySyncTest {
         assertEquals(invalid, source.changes(first.copy(sourceId = first.sourceId + 1)).single())
 
         var latest = first
-        repeat(GalleryConstants.MAX_CHECKPOINTS) { latest = assertNotNull(source.batch().nextCursor) }
+        repeat(ScanConstants.MAX_CHECKPOINTS) { latest = assertNotNull(source.batch().nextCursor) }
         assertEquals(invalid, source.changes(first).single())
         assertEquals(SyncMode.DELTA, source.batch(latest).mode)
     }

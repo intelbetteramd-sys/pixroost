@@ -14,6 +14,9 @@ interface InstanceDao {
     @Insert
     suspend fun insert(instance: InstanceEntity): Long
 
+    @Insert
+    suspend fun insertNewCopies(copies: List<InstanceEntity>)
+
     @Update
     suspend fun update(instance: InstanceEntity)
 

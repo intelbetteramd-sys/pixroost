@@ -89,8 +89,9 @@ internal class LibraryIndex(private val database: PixroostDatabase) {
         full: LibraryFullScan? = null,
     ) {
         val affectedAssets = mutableSetOf<Long>()
-        for (media in page.upserts) {
-            upserts.apply(media, seenAt, affectedAssets, full)
+        for (chunk in page.upserts.chunked(LibraryConstants.WRITE_BATCH_SIZE)) {
+            if (full != null && upserts.insertNew(chunk, seenAt, affectedAssets)) continue
+            for (media in chunk) upserts.apply(media, seenAt, affectedAssets, full)
         }
         if (applyRemovals) {
             for (ref in page.removed) markRemoved(ref)?.let { affectedAssets.add(it) }
@@ -131,8 +132,7 @@ internal class LibraryIndex(private val database: PixroostDatabase) {
 
     private suspend fun refreshBest(assetIds: Set<Long>) {
         for (ids in assetIds.chunked(LibraryConstants.WRITE_BATCH_SIZE)) {
-            val best = instanceIndex.getBestPresentCopies(ids).associateBy { it.assetId }
-            for (id in ids) assets.setBestInstance(id, best[id]?.id)
+            assets.refreshBestInstances(ids)
         }
     }
 }

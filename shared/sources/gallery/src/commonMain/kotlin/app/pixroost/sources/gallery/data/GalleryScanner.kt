@@ -1,28 +1,29 @@
 package app.pixroost.sources.gallery.data
 
-import app.pixroost.sources.api.domain.model.ChangeBatch
+import app.pixroost.sources.api.data.ScanPages
 import app.pixroost.sources.api.domain.model.InventoryCoverage
 import app.pixroost.sources.api.domain.model.RemoteRef
 import app.pixroost.sources.api.domain.model.SourceMedia
-import app.pixroost.sources.api.domain.model.SyncCursor
 import app.pixroost.sources.api.domain.model.SyncMode
 import app.pixroost.sources.gallery.data.model.GallerySnapshot
 import app.pixroost.sources.gallery.data.model.GalleryVolume
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
-import kotlin.uuid.ExperimentalUuidApi
-import kotlin.uuid.Uuid
 
 internal class GalleryScanner(private val id: Long, private val gateway: MediaStoreGateway) {
     data class IndexedItem(val ref: RemoteRef, val legacyMetadata: SourceMedia?)
 
     class Checkpoint(val snapshot: GallerySnapshot, val itemsByVolume: Map<String, Map<String, IndexedItem>>)
 
-    class Scan(val batch: ChangeBatch, val checkpoint: Checkpoint?, val volumeNames: Set<String>)
+    class Scan(
+        val pages: ScanPages,
+        val checkpoint: Checkpoint?,
+        val volumeNames: Set<String>,
+        val boundary: GallerySnapshot,
+    )
 
     private class VolumeScan(val upserts: List<SourceMedia>, val items: Map<String, IndexedItem>)
 
-    @OptIn(ExperimentalUuidApi::class)
     suspend fun scan(previous: Checkpoint?, knownVolumes: Set<String>): Scan {
         val before = snapshot()
         if (previous != null) validateCursor(previous.snapshot, before)
@@ -44,26 +45,31 @@ internal class GalleryScanner(private val id: Long, private val gateway: MediaSt
         }
 
         verifyLegacyInventory(before, itemsByVolume)
-        check(snapshot() == before) { "Gallery changed during scan" }
+        verifyBoundary(before)
         currentCoroutineContext().ensureActive()
 
         val volumeNames = before.volumes.map { it.name }.toSet()
         val fullAccess =
             before.access.isFull && before.unavailableVolumes.isEmpty() && volumeNames.containsAll(knownVolumes)
-        val batch = ChangeBatch(
+        val pages = ScanPages(
             sourceId = id,
             mode = if (previous == null) SyncMode.FULL else SyncMode.DELTA,
             upserts = upserts,
             removed = if (fullAccess) removed else emptyList(),
-            nextCursor = if (fullAccess) SyncCursor(id, Uuid.random().toString()) else null,
-            isComplete = true,
             coverage = if (fullAccess) InventoryCoverage.COMPLETE else InventoryCoverage.ACCESSIBLE_ONLY,
         )
         return Scan(
-            batch,
+            pages,
             if (fullAccess) Checkpoint(before, itemsByVolume) else null,
             volumeNames + before.unavailableVolumes,
+            before,
         )
+    }
+
+    suspend fun verifyBoundary(expected: GallerySnapshot) {
+        val current = snapshot()
+        if (!current.access.canRead) throw GalleryAccessException()
+        check(current == expected) { "Gallery changed during scan" }
     }
 
     private suspend fun readVolume(
@@ -72,24 +78,48 @@ internal class GalleryScanner(private val id: Long, private val gateway: MediaSt
         oldItems: Map<String, IndexedItem>,
     ): VolumeScan {
         val rows = gateway.read(volume, sinceGeneration)
-        val readItems = indexRows(volume, rows)
-
+        val readItems = indexRows(volume, rows, oldItems)
         if (sinceGeneration == null) {
-            return VolumeScan(rows.filter { oldItems[it.ref.key]?.legacyMetadata != it }, readItems)
+            val changed = if (oldItems.isEmpty()) rows else rows.filter { oldItems[it.ref.key]?.legacyMetadata != it }
+            return VolumeScan(changed, readItems)
         }
 
         val keys = gateway.readKeys(volume)
         check(keys.containsAll(readItems.keys)) { "Gallery metadata and keys disagree" }
-        val latestItems = keys.associateWith { key ->
-            checkNotNull(readItems[key] ?: oldItems[key]) { "Gallery key is missing metadata" }
+        val latestItems = if (rows.isEmpty() && sameOrder(keys, oldItems.keys)) {
+            oldItems
+        } else {
+            val latest = LinkedHashMap<String, IndexedItem>(keys.size)
+            for (key in keys) {
+                val item = checkNotNull(readItems[key] ?: oldItems[key]) { "Gallery key is missing metadata" }
+                latest[item.ref.key] = item
+            }
+            latest
         }
         return VolumeScan(rows, latestItems)
     }
 
-    private fun indexRows(volume: GalleryVolume, rows: List<SourceMedia>): Map<String, IndexedItem> {
-        val items = rows.associate { item ->
+    private fun sameOrder(keys: Set<String>, previous: Set<String>): Boolean {
+        val iterator = previous.iterator()
+        return keys.size == previous.size && keys.all { it == iterator.next() }
+    }
+
+    private fun indexRows(
+        volume: GalleryVolume,
+        rows: List<SourceMedia>,
+        previous: Map<String, IndexedItem>,
+    ): Map<String, IndexedItem> {
+        val items = LinkedHashMap<String, IndexedItem>(rows.size)
+        for (item in rows) {
             check(item.ref.sourceId == id) { "Gallery item belongs to another source" }
-            item.ref.key to IndexedItem(item.ref, item.takeIf { volume.generation == null })
+            val legacy = item.takeIf { volume.generation == null }
+            val old = previous[item.ref.key]
+            val indexed = if (old != null && old.ref == item.ref && old.legacyMetadata == legacy) {
+                old
+            } else {
+                IndexedItem(item.ref, legacy)
+            }
+            items[indexed.ref.key] = indexed
         }
         check(items.size == rows.size) { "Gallery returned duplicate keys" }
         return items
@@ -102,8 +132,10 @@ internal class GalleryScanner(private val id: Long, private val gateway: MediaSt
         // Legacy versions stay the same for ordinary row changes. Re-read to catch an unstable inventory.
         for (volume in before.volumes.filter { it.generation == null }) {
             currentCoroutineContext().ensureActive()
-            val current = indexRows(volume, gateway.read(volume))
-            check(current == itemsByVolume.getValue(volume.name)) { "Legacy gallery changed during scan" }
+            val expected = itemsByVolume.getValue(volume.name)
+            check(indexRows(volume, gateway.read(volume), expected) == expected) {
+                "Legacy gallery changed during scan"
+            }
         }
     }
 
