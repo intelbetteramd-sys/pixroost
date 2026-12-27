@@ -13,16 +13,22 @@ WINDOWS = os.name == "nt"
 VLC_SHA256 = "fcf30850371ad10c9373cc4f0f4501e7dee49e3e9ae9f20c72fb2661a1ca6323"
 
 
-def generate(ffmpeg, clip):
+def generate(ffmpeg, clip, full_hd):
     # A white patch and a short DC plateau begin 600 ms into each second.
     # The parent measures the threshold crossing, then substitutes silence.
-    video = ("testsrc2=duration=16:size=640x360:rate=30,"
-             "drawbox=x=240:y=100:w=160:h=160:c=black:t=fill,"
-             "drawbox=x=240:y=100:w=160:h=160:c=white:t=fill:enable='between(mod(t,1),0.599,0.72)'")
-    audio = "aevalsrc='if(between(mod(n,48000),28800,30719),0.25,0)':s=48000:d=16"
+    resolution = "1920x1080" if full_hd else "640x360"
+    video = (f"testsrc2=duration=16:size={resolution}:rate=30,"
+             "drawbox=x=0:y=ih/4:w=iw:h=ih/2:c=black:t=fill")
+    # Center is the pulse, the four other cells carry its second number (0..15).
+    gate = "between(mod(t,1),0.599,0.72)"
+    for cell, bit in enumerate((0, 1, None, 2, 3)):
+        enabled = gate if bit is None else f"{gate}*mod(floor(t/{1 << bit}),2)"
+        video += f",drawbox=x=iw*{cell}/5:y=ih/3:w=iw/5:h=ih/3:c=white:t=fill:enable='{enabled}'"
+    gate = "between(mod(n,48000),28800,30719)"
+    audio = f"aevalsrc='if({gate},0.25,0)|if({gate},(floor(n/48000)+1)/20,0)':s=48000:d=16"
     sp.run([ffmpeg, "-nostdin", "-loglevel", "error", "-f", "lavfi", "-i", video,
             "-f", "lavfi", "-i", audio, "-ac", "2", "-c:a", "aac", "-profile:a", "aac_low",
-            "-c:v", "libx264", "-pix_fmt", "yuv420p", "-profile:v", "baseline", "-threads", "2",
+            "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-profile:v", "baseline", "-threads", "2",
             "-b:v", "8M", "-minrate", "8M", "-maxrate", "8M", "-bufsize", "8M",
             "-x264-params", "nal-hrd=cbr", "-g", "30", "-movflags", "+faststart", clip],
            check=True, timeout=90)
@@ -40,7 +46,7 @@ def run(args, work):
                             (provider, ["SyncProbe.java", "AudioSink.java"])]:
         folder.mkdir()
         sp.run([javac, "--release", "25", "-d", folder, *(HERE / s for s in sources)], check=True, timeout=45)
-    generate(args.ffmpeg, clip)
+    generate(args.ffmpeg, clip, args.full_hd)
     if WINDOWS:
         import windows as backend
         with args.vlc_zip.open("rb") as stream:
@@ -54,10 +60,11 @@ def run(args, work):
         import isolated_linux as backend
         runtime = backend.build(work)
     for _ in range(args.repeat):
-        process = sp.Popen([java, "-cp", provider, "SyncProbe", clip, args.output],
+        process = sp.Popen([java, "-cp", provider, "SyncProbe", clip, args.output,
+                            "hd" if args.full_hd else "small"],
                            stdin=sp.PIPE, stdout=sp.PIPE)
         try:
-            backend.run(java, classes, runtime, outside, clip.stat().st_size, process)
+            backend.run(java, classes, runtime, outside, clip.stat().st_size, process, args.full_hd)
             if process.wait(timeout=10):
                 raise RuntimeError("Parent failed")
         finally:
@@ -70,6 +77,7 @@ def run(args, work):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
+    parser.add_argument("--full-hd", action="store_true")
     parser.add_argument("--ffmpeg", default="ffmpeg")
     parser.add_argument("--output", choices=["device", "software"], default="software")
     parser.add_argument("--repeat", type=int, choices=range(1, 11), default=1)

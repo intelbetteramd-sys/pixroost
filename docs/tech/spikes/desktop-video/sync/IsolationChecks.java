@@ -13,12 +13,15 @@ final class IsolationChecks {
         } catch (AccessDeniedException denied) {
             // Expected on Windows.
         }
-        Path writeProbe = windows ? library.resolveSibling("write.probe") : Path.of("/app/write.probe");
+        String file = "write-" + Long.toUnsignedString(System.nanoTime()) + ".probe";
+        Path writeProbe = windows ? library.resolveSibling(file) : Path.of("/app").resolve(file);
         try {
             Files.createFile(writeProbe);
             throw new IllegalStateException("Application directory was writable");
+        } catch (AccessDeniedException denied) {
+            // Expected on Windows or for a directory owned by another user.
         } catch (FileSystemException denied) {
-            if (denied instanceof NoSuchFileException) throw denied;
+            if (windows || !"Read-only file system".equals(denied.getReason())) throw denied;
         }
         try (var arena = Arena.ofConfined()) {
             var linker = Linker.nativeLinker();

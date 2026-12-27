@@ -25,6 +25,10 @@ _SYSTEM = Path(os.environ["SystemRoot"]) / "System32"
 _SECURITY_CAPABILITIES = 0x20009
 _ALL_APPLICATION_PACKAGES_POLICY = 0x2000F
 _HANDLE_LIST = 0x20002
+_JOB_LIST = 0x2000D
+_JOB_OBJECT_EXTENDED_LIMIT_INFORMATION = 9
+_JOB_OBJECT_LIMIT_ACTIVE_PROCESS = 0x8
+_JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE = 0x2000
 _EXTENDED_STARTUPINFO_PRESENT = 0x80000
 _CREATE_UNICODE_ENVIRONMENT = 0x400
 _TIMEOUT = 60
@@ -50,6 +54,21 @@ class _StartupInfoEx(c.Structure):
 
 class _ProcessInfo(c.Structure):
     _fields_ = [("process", HANDLE), ("thread", HANDLE), ("pid", DWORD), ("tid", DWORD)]
+
+
+class _BasicLimitInformation(c.Structure):
+    _fields_ = [
+        ("processTime", c.c_longlong), ("jobTime", c.c_longlong), ("flags", DWORD),
+        ("minWorkingSet", _SIZE), ("maxWorkingSet", _SIZE), ("activeProcessLimit", DWORD),
+        ("affinity", _SIZE), ("priorityClass", DWORD), ("schedulingClass", DWORD),
+    ]
+
+
+class _ExtendedLimitInformation(c.Structure):
+    _fields_ = [
+        ("basic", _BasicLimitInformation), ("ioCounters", c.c_ulonglong * 6),
+        ("processMemory", _SIZE), ("jobMemory", _SIZE), ("peakProcessMemory", _SIZE), ("peakJobMemory", _SIZE),
+    ]
 
 
 def _api(function, result, *args):
@@ -175,7 +194,20 @@ def _duplicate(stack, fd):
     return handle
 
 
-def _launch(stack, java, args, env, sid, handles):
+def _decoder_job(lifetime):
+    create = _api(_KERNEL.CreateJobObjectW, HANDLE, _PTR, LPCWSTR)
+    configure = _api(_KERNEL.SetInformationJobObject, BOOL, HANDLE, c.c_int, _PTR, DWORD)
+    job = create(None, None)
+    _check(job)
+    lifetime.callback(win.CloseHandle, job)
+    limits = _ExtendedLimitInformation()
+    limits.basic.flags = _JOB_OBJECT_LIMIT_ACTIVE_PROCESS | _JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
+    limits.basic.activeProcessLimit = 1
+    _check(configure(job, _JOB_OBJECT_EXTENDED_LIMIT_INFORMATION, c.byref(limits), c.sizeof(limits)))
+    return job
+
+
+def _launch(stack, java, args, env, sid, handles, job, info):
     init = _api(_KERNEL.InitializeProcThreadAttributeList, BOOL, _PTR, DWORD, DWORD, _PTR)
     update = _api(_KERNEL.UpdateProcThreadAttribute, BOOL, _PTR, DWORD, _SIZE, _PTR, _SIZE, _PTR, _PTR)
     delete = _api(_KERNEL.DeleteProcThreadAttributeList, None, _PTR)
@@ -184,6 +216,8 @@ def _launch(stack, java, args, env, sid, handles):
         _SECURITY_CAPABILITIES: _capabilities(stack, sid),
         _ALL_APPLICATION_PACKAGES_POLICY: DWORD(1),  # PROCESS_CREATION_ALL_APPLICATION_PACKAGES_OPT_OUT
         _HANDLE_LIST: (HANDLE * len(handles))(*handles),
+        # Assign as part of CreateProcessW. Never retry without the job.
+        _JOB_LIST: (HANDLE * 1)(job),
     }
     size = _SIZE()
     init(None, len(attributes), 0, c.byref(size))
@@ -196,27 +230,28 @@ def _launch(stack, java, args, env, sid, handles):
             cb=c.sizeof(_StartupInfoEx), flags=subprocess.STARTF_USESTDHANDLES,
             stdin=handles[0], stdout=handles[1], stderr=handles[2], attributes=c.addressof(buffer),
         )
-        info = _ProcessInfo()
         flags = subprocess.CREATE_NO_WINDOW | _EXTENDED_STARTUPINFO_PRESENT | _CREATE_UNICODE_ENVIRONMENT
         command = c.create_unicode_buffer(subprocess.list2cmdline([java, *args]))
         _check(create(str(java), command, None, None, True, flags, env, str(_SYSTEM), c.byref(start), c.byref(info)))
-        return info
     finally:
         delete(buffer)
 
 
-def _finish(process):
+def _finish(info):
+    if not info.process:
+        return
     try:
-        if win.WaitForSingleObject(process, 0) == win.WAIT_TIMEOUT:
-            try:
-                win.TerminateProcess(process, 1)
-            except PermissionError:
-                if win.WaitForSingleObject(process, 0) == win.WAIT_TIMEOUT:
-                    raise
-            if win.WaitForSingleObject(process, 5000) == win.WAIT_TIMEOUT:
-                raise TimeoutError("Decoder termination timed out")
+        if win.WaitForSingleObject(info.process, 5000) == win.WAIT_TIMEOUT:
+            raise TimeoutError("Decoder termination timed out")
     finally:
-        win.CloseHandle(process)
+        win.CloseHandle(info.process)
+
+
+def _cpu_seconds(process):
+    times = (c.c_uint64 * 4)()
+    get_times = _api(_KERNEL.GetProcessTimes, BOOL, HANDLE, _PTR, _PTR, _PTR, _PTR)
+    _check(get_times(process, *(c.byref(times, i * 8) for i in range(4))))
+    return (times[2] + times[3]) / 10_000_000
 
 
 def _report(prefix, total):
@@ -259,13 +294,16 @@ def _wait(process, reader, deadline):
         elif done:
             break
         done = win.WaitForSingleObject(process, 0 if available else 10) == win.WAIT_OBJECT_0
-    _report(prefix, total)
     code = win.GetExitCodeProcess(process)
     if code:
+        _report(prefix, total)
         raise RuntimeError(f"LPAC decoder exited with {code:#x}")
+    return prefix, total
 
 
-def run(java: Path, classes: Path, vlc: Path, outside: Path, size: int, parent: subprocess.Popen) -> None:
+def run(
+    java: Path, classes: Path, vlc: Path, outside: Path, size: int, parent: subprocess.Popen, full_hd: bool,
+) -> None:
     """Connect the decoder to an existing pipe provider. The caller owns provider cleanup."""
     if c.sizeof(_PTR) != 8 or parent.stdin is None or parent.stdout is None:
         raise ValueError("Expected 64-bit Python and a provider with both pipes")
@@ -287,6 +325,7 @@ def run(java: Path, classes: Path, vlc: Path, outside: Path, size: int, parent: 
     args = [
         "-XX:-UsePerfData", "--enable-native-access=ALL-UNNAMED", "-cp", classes,
         "DecoderProbe", dll, outside, str(size),
+        "hd" if full_hd else "small",
     ]
     with ExitStack() as lifetime:
         sid = _profile(lifetime)
@@ -296,16 +335,22 @@ def run(java: Path, classes: Path, vlc: Path, outside: Path, size: int, parent: 
             lifetime.callback(os.close, reader)
             startup.callback(os.close, writer)
             handles = [_duplicate(startup, fd) for fd in (parent.stdout.fileno(), parent.stdin.fileno(), writer)]
-            info = _launch(startup, java, args, _environment(java, vlc), sid, handles)
-            lifetime.callback(_finish, info.process)
-            startup.callback(win.CloseHandle, info.thread)
+            info = _ProcessInfo()
+            # LIFO: close the sole job handle before waiting for exit and removing the profile.
+            lifetime.callback(_finish, info)
+            job = _decoder_job(lifetime)
+            startup.callback(lambda: win.CloseHandle(info.thread) if info.thread else None)
+            _launch(startup, java, args, _environment(java, vlc), sid, handles, job, info)
             startup.callback(parent.stdout.close)
             startup.callback(parent.stdin.close)
             deadline = time.monotonic() + _TIMEOUT
-        _wait(info.process, reader, deadline)
+        diagnostics = _wait(info.process, reader, deadline)
         try:
             code = parent.wait(timeout=max(0, deadline - time.monotonic()))
         except subprocess.TimeoutExpired:
             raise TimeoutError("Provider timed out") from None
+        _report(*diagnostics)
         if code:
             raise RuntimeError(f"Provider exited with {code}")
+        print(f"decoder_cpu_s={_cpu_seconds(info.process):.3f} parent_cpu_s={_cpu_seconds(parent._handle):.3f}",
+              file=sys.stderr)

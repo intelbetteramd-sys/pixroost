@@ -12,7 +12,10 @@ public final class DecoderProbe {
     private static final Arena ARENA = Arena.global();
     private static final Linker LINK = Linker.nativeLinker();
     private static final MemorySegment NIL = MemorySegment.NULL;
-    private static final MemorySegment FRAME = ARENA.allocate(160 * 90 * 4, 64);
+    private static MemorySegment frame;
+    private static byte[] pixels;
+    private static int width, height;
+    private static long clockOffset;
     private static final DataInputStream IN = new DataInputStream(new FileInputStream(FileDescriptor.in));
     private static final DataOutputStream OUT = new DataOutputStream(new FileOutputStream(FileDescriptor.out));
     private static final AtomicBoolean FAILED = new AtomicBoolean();
@@ -70,7 +73,7 @@ public final class DecoderProbe {
     private static void close(MemorySegment context) { CLOSED.incrementAndGet(); }
 
     private static MemorySegment lock(MemorySegment context, MemorySegment planes) {
-        try { planes.reinterpret(ADDRESS.byteSize()).set(ADDRESS, 0, FRAME); }
+        try { planes.reinterpret(ADDRESS.byteSize()).set(ADDRESS, 0, frame); }
         catch (Throwable failure) { Runtime.getRuntime().halt(3); }
         return NIL;
     }
@@ -79,7 +82,8 @@ public final class DecoderProbe {
         if (revoked) return;
         try {
             OUT.writeByte('V');
-            OUT.write(FRAME.toArray(JAVA_BYTE));
+            MemorySegment.copy(frame, JAVA_BYTE, 0, pixels, 0, pixels.length);
+            OUT.write(pixels);
             OUT.flush();
         } catch (Throwable failure) { FAILED.set(true); }
     }
@@ -91,7 +95,7 @@ public final class DecoderProbe {
             var data = samples.reinterpret(count * 4L).toArray(JAVA_BYTE);
             OUT.writeByte('A');
             OUT.writeInt(count);
-            OUT.writeLong(pts - (long)clock.invokeExact());
+            OUT.writeLong(pts * 1000 + clockOffset);
             OUT.write(data);
             OUT.flush();
         } catch (Throwable failure) { FAILED.set(true); }
@@ -125,6 +129,26 @@ public final class DecoderProbe {
         } catch (Throwable e) { throw new IllegalStateException(e); }
     }
 
+    // The JVM and libVLC have unrelated clock origins. Use the tightest round trip to estimate their offset.
+    private static void calibrate() throws Throwable {
+        long best = Long.MAX_VALUE;
+        for (int i = 0; i < 16; ++i) {
+            long start = (long)clock.invokeExact() * 1000;
+            OUT.writeByte('C');
+            OUT.flush();
+            long parent = IN.readLong();
+            long elapsed = (long)clock.invokeExact() * 1000 - start;
+            if (elapsed >= 0 && elapsed < best) {
+                best = elapsed;
+                clockOffset = parent - (start + elapsed / 2);
+            }
+        }
+        if (best > 10_000_000L) throw new IOException("Clock calibration failed");
+        OUT.writeByte('T');
+        OUT.writeLong(best);
+        OUT.flush();
+    }
+
     private static void play(MemorySegment vlc) throws Throwable {
         var media = (MemorySegment)call("media_new_callbacks",
                 FunctionDescriptor.of(ADDRESS, ADDRESS, ADDRESS, ADDRESS, ADDRESS, ADDRESS, ADDRESS),
@@ -148,7 +172,7 @@ public final class DecoderProbe {
                         player, callback("lock", FunctionDescriptor.of(ADDRESS, ADDRESS, ADDRESS)),
                         NIL, callback("display", FunctionDescriptor.ofVoid(ADDRESS, ADDRESS)), NIL);
                 call("video_set_format", FunctionDescriptor.ofVoid(ADDRESS, ADDRESS, JAVA_INT, JAVA_INT, JAVA_INT),
-                        player, ARENA.allocateFrom("RV32"), 160, 90, 640);
+                        player, ARENA.allocateFrom("RV32"), width, height, width * 4);
                 if ((int)call("media_player_play", FunctionDescriptor.of(JAVA_INT, ADDRESS), player) != 0)
                     throw new IllegalStateException("Play failed");
                 await(() -> positionMs(player) >= 1000);
@@ -157,15 +181,15 @@ public final class DecoderProbe {
                 call("media_player_set_pause", setPause, player, 1);
                 Thread.sleep(450);
                 call("media_player_set_pause", setPause, player, 0);
-                await(() -> positionMs(player) >= 2800);
+                await(() -> positionMs(player) >= 3050);
                 signal('S');
                 call("media_player_set_time", setTime, player, 8000L);
-                await(() -> positionMs(player) >= 10900);
+                await(() -> positionMs(player) >= 11050);
                 // The whole clip may already be buffered. Test the actual pipe refusal explicitly,
                 // then stop unconditionally without waiting for another VLC read.
                 synchronized (DecoderProbe.class) {
                     signal('X');
-                    if (read(NIL, FRAME, 1) != -1 || !REFUSED.get()) throw new IOException("Access retained");
+                    if (read(NIL, frame, 1) != -1 || !REFUSED.get()) throw new IOException("Access retained");
                 }
             } finally {
                 call("media_player_stop", FunctionDescriptor.ofVoid(ADDRESS), player);
@@ -177,8 +201,12 @@ public final class DecoderProbe {
     }
 
     public static void main(String[] args) throws Throwable {
-        if (args.length != 3 || ADDRESS.byteSize() != 8) throw new IllegalArgumentException();
+        if (args.length != 4 || ADDRESS.byteSize() != 8) throw new IllegalArgumentException();
         size = Long.parseLong(args[2]);
+        width = args[3].equals("hd") ? 1920 : 160;
+        height = width * 9 / 16;
+        pixels = new byte[width * height * 4];
+        frame = ARENA.allocate(pixels.length, 64);
         Path binary = Path.of(args[0]);
         if (!binary.isAbsolute()) throw new IllegalArgumentException();
         IsolationChecks.verify(binary, Path.of(args[1]));
@@ -189,6 +217,7 @@ public final class DecoderProbe {
             throw new IllegalStateException("Requires LibVLC 3.0.24+ within the 3.x ABI");
         System.err.println("libVLC " + name);
         clock = LINK.downcallHandle(library.find("libvlc_clock").orElseThrow(), FunctionDescriptor.of(JAVA_LONG));
+        calibrate();
         String[] flags = {"--no-sub-autodetect-file", "--no-metadata-network-access", "--no-video-title-show",
                 "--avcodec-hw=none", "--ignore-config", "--quiet"};
         var argv = ARENA.allocate(ADDRESS, flags.length);
