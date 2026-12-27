@@ -13,7 +13,12 @@ public final class SyncProbe {
     private int clocks;
     private long rtt, delayed;
 
-    SyncProbe(int width) { this.width = width; }
+    private final boolean stress;
+
+    SyncProbe(int width, boolean stress) {
+        this.width = width;
+        this.stress = stress;
+    }
     private static final long MS = 1_000_000;
     private final List<Long> video = new ArrayList<>();
     private boolean bright, paused, sought, revoked;
@@ -101,7 +106,7 @@ public final class SyncProbe {
                         throw new IOException("Invalid audio header");
                     byte[] audio = new byte[count * 4];
                     in.readFully(audio);
-                    if (delayed == 0 && lead > 200 * MS && !sought) {
+                    if (stress && delayed == 0 && lead > 200 * MS && !sought) {
                         // Hold one real packet for 150 ms. Its due time must not drift with the delivery delay.
                         Thread.sleep(150);
                         delayed = lead - (deadline - System.nanoTime());
@@ -144,7 +149,7 @@ public final class SyncProbe {
     private void report(List<AudioSink.Hit> sound, List<Integer> audioIds) {
         System.err.println("width=" + width + " rtt_us=" + rtt / 1000 + " delayed_ms=" + delayed / MS +
                 " video_ids=" + ids + " audio_ids=" + audioIds);
-        if (!ids.equals(EXPECTED) || !audioIds.equals(EXPECTED) || !reset || clocks != 16 || delayed < 140 * MS)
+        if (!ids.equals(EXPECTED) || !audioIds.equals(EXPECTED) || !reset || clocks != 16 || (stress && delayed < 140 * MS))
             throw new IllegalStateException("Missing marker ID, calibration, delay test or seek flush");
         System.err.printf("frames=%d packets=%d reads=%d denials=%d flushes=%d pause=%dms video=%d audio=%d%n",
                 frames, packets, reads, denials, flushes, (resume - pauseStart) / MS, video.size(), sound.size());
@@ -165,11 +170,13 @@ public final class SyncProbe {
     }
 
     public static void main(String[] args) throws Exception {
-        var test = new SyncProbe(args[2].equals("hd") ? 1920 : 160);
+        var test = new SyncProbe(args[2].equals("hd") ? 1920 : 160, args[3].equals("stress"));
         try (FileChannel clip = FileChannel.open(Path.of(args[0]), StandardOpenOption.READ, LinkOption.NOFOLLOW_LINKS);
              AudioSink sink = new AudioSink(args[1].equals("device"))) {
             test.serve(clip, sink);
             test.report(sink.hits(), sink.ids());
+            if (!test.stress && sink.skippedSamples() > 0)
+                throw new IllegalStateException("PCM samples lost under normal load");
         }
     }
 }

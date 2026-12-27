@@ -16,6 +16,8 @@ final class AudioSink implements AutoCloseable {
     private long sent;
     private int peak, skipped, counterCorrections;
     private long observed;
+    private long startAt;
+    private boolean primed, started;
     private int epoch;
     private boolean closed;
     private boolean wasHigh;
@@ -40,8 +42,11 @@ final class AudioSink implements AutoCloseable {
     private void startLine() throws LineUnavailableException {
         var format = new AudioFormat(RATE, 16, 2, true, false);
         line = AudioSystem.getSourceDataLine(format);
-        line.open(format, RATE / 10 * 4);
-        line.start();
+        // Queue 110 ms ahead of the audio deadline. Starting a nearly empty line caused
+        // repeated underruns and discontinuities in the Windows device's frame counter.
+        line.open(format, RATE / 5 * 4);
+        primed = false;
+        started = false;
         sent = 0;
         observed = 0;
     }
@@ -86,7 +91,8 @@ final class AudioSink implements AutoCloseable {
             pending.addLast(new Packet(p.count, p.due + shift, p.onset, p.pulse));
         }
         pausedAt = 0;
-        if (line != null) line.start();
+        if (line != null && started) line.start();
+        if (primed && !started) startAt += shift;
         notifyAll();
     }
 
@@ -124,8 +130,12 @@ final class AudioSink implements AutoCloseable {
             startLine();
         }
         long now = System.nanoTime();
+        if (line != null && primed && !started && now >= startAt) {
+            line.start();
+            started = true;
+        }
         long played = 0;
-        if (line != null) {
+        if (line != null && started) {
             long reported = line.getLongFramePosition();
             long capacity = line.getBufferSize() / 4;
             if (reported < observed || reported < sent - capacity || reported > sent) {
@@ -143,7 +153,7 @@ final class AudioSink implements AutoCloseable {
         }
         Packet next = pending.peekFirst();
         if (next == null) return;
-        long lead = line == null ? 0 : 35 * MILLION;
+        long lead = line == null ? 0 : 110 * MILLION;
         if (now + lead < next.due) return;
         if (line == null) {
             if (next.onset >= 0) {
@@ -165,11 +175,17 @@ final class AudioSink implements AutoCloseable {
             }
             if (bytes > 0 && line.write(new byte[bytes], 0, bytes) != bytes)
                 throw new IllegalStateException("Partial PCM write");
+            if (bytes > 0 && !primed) {
+                startAt = next.due + trim * 1_000_000_000L / RATE;
+                primed = true;
+            }
             sent += next.count - trim;
             skipped += trim;
         }
         pending.removeFirst();
     }
+
+    synchronized int skippedSamples() { return skipped; }
 
     synchronized List<Hit> hits() { return List.copyOf(hits); }
 

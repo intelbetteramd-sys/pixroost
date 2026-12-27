@@ -62,7 +62,7 @@ def run(args, work):
         runtime = backend.build(work)
     for _ in range(args.repeat):
         process = sp.Popen([java, "-cp", provider, "SyncProbe", clip, args.output,
-                            "hd" if args.full_hd else "small"],
+                            "hd" if args.full_hd else "small", "control" if args.control else "stress"],
                            stdin=sp.PIPE, stdout=sp.PIPE)
         try:
             backend.run(java, classes, runtime, outside, clip.stat().st_size, process, args.full_hd)
@@ -78,6 +78,7 @@ def run(args, work):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
+    parser.add_argument("--control", action="store_true", help="No injected delay, reject any PCM trimming")
     parser.add_argument("--full-hd", action="store_true")
     parser.add_argument("--ffmpeg", default="ffmpeg")
     parser.add_argument("--output", choices=["device", "software"], default="software")
