@@ -147,7 +147,7 @@ final class AudioSink implements AutoCloseable {
             observed = Math.max(observed, Math.min(sent, reported));
             played = observed;
         }
-        while (!submitted.isEmpty() && submitted.getFirst().frame <= played) {
+        while (started && !submitted.isEmpty() && submitted.getFirst().frame < played) {
             Submission mark = submitted.removeFirst();
             hits.add(new Hit(epoch, now - (played - mark.frame) * 1_000_000_000L / RATE, mark.pulse));
         }
