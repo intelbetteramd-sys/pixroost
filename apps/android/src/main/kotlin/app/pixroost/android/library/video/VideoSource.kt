@@ -16,15 +16,15 @@ internal interface VideoSource {
     fun accessFailure(): LibraryVideoFailure?
     suspend fun open(original: LibraryOriginal): AppResult<ParcelFileDescriptor>
     suspend fun validate(original: LibraryOriginal): LibraryVideoFailure?
-}
 
-// A selected-only grant can remain set even after this particular video is deselected.
-internal fun VideoSource.missingFailure() =
-    if (hasFullVideoAccess()) LibraryVideoFailure.MISSING else LibraryVideoFailure.ACCESS
+    // A selected-only grant can remain set even after this particular video is deselected.
+    fun missingFailure() =
+        if (hasFullVideoAccess()) LibraryVideoFailure.MISSING else LibraryVideoFailure.ACCESS
 
-internal fun VideoSource.failure(error: AppError) = when (error) {
-    is PermissionDeniedError -> LibraryVideoFailure.ACCESS
-    is NotFoundError -> missingFailure()
-    is UnsupportedOperationError -> LibraryVideoFailure.UNSUPPORTED
-    else -> LibraryVideoFailure.PLAYBACK
+    fun failure(error: AppError) = when (error) {
+        is PermissionDeniedError -> LibraryVideoFailure.ACCESS
+        is NotFoundError -> missingFailure()
+        is UnsupportedOperationError -> LibraryVideoFailure.UNSUPPORTED
+        else -> LibraryVideoFailure.PLAYBACK
+    }
 }
