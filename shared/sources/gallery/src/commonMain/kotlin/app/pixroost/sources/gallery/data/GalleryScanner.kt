@@ -45,7 +45,7 @@ internal class GalleryScanner(private val id: Long, private val gateway: MediaSt
         }
 
         verifyLegacyInventory(before, itemsByVolume)
-        check(snapshot() == before) { "Gallery changed during scan" }
+        verifyBoundary(before)
         currentCoroutineContext().ensureActive()
 
         val volumeNames = before.volumes.map { it.name }.toSet()
@@ -66,8 +66,10 @@ internal class GalleryScanner(private val id: Long, private val gateway: MediaSt
         )
     }
 
-    suspend fun verifyBoundary(scan: Scan) {
-        check(snapshot() == scan.boundary) { "Gallery changed during paging" }
+    suspend fun verifyBoundary(expected: GallerySnapshot) {
+        val current = snapshot()
+        if (!current.access.canRead) throw GalleryAccessException()
+        check(current == expected) { "Gallery changed during scan" }
     }
 
     private suspend fun readVolume(

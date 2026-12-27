@@ -2,6 +2,7 @@ package app.pixroost.sources.gallery.data
 
 import app.pixroost.core.result.AppResult
 import app.pixroost.core.result.InvalidCursorError
+import app.pixroost.core.result.PermissionDeniedError
 import app.pixroost.core.result.StorageError
 import app.pixroost.sources.api.data.ScanConstants
 import app.pixroost.sources.api.domain.model.ChangeBatch
@@ -67,7 +68,7 @@ class GalleryPagingTest {
             fake.access = GalleryAccess(images = false, videos = false, selected = false)
         }
         assertEquals(2, results.size)
-        assertIs<AppResult.Failure>(results.last())
+        assertEquals(AppResult.Failure(PermissionDeniedError()), results.last())
     }
 
     @Test

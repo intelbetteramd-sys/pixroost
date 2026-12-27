@@ -16,6 +16,24 @@ class LibraryBatchInsertTest {
     fun close() = fixture.close()
 
     @Test
+    fun `a single matching hash in the next otherwise unique chunk reuses its asset`() = runTest {
+        val id = fixture.connect()
+        val size = LibraryConstants.WRITE_BATCH_SIZE
+        val rows = List(size * 2) { index ->
+            val number = if (index == size + 1) 15 else index
+            val hash = number.toString(16).padStart(64, '0')
+            fixture.media(id, "key-$index").copy(sha256 = if (index > size) hash.uppercase() else hash)
+        }
+        fixture.full(id, *rows.toTypedArray())
+        val original = fixture.copy(id, "key-15")
+        val duplicate = fixture.copy(id, "key-${size + 1}")
+        assertEquals(original.assetId, duplicate.assetId)
+        assertNotEquals(original.id, duplicate.id)
+        assertEquals(2, fixture.database.instanceDao().getByAsset(original.assetId).size)
+        assertNotEquals(original.assetId, fixture.copy(id, "key-$size").assetId)
+    }
+
+    @Test
     fun `new chunks reconcile equal hashes within and across boundaries without transferring verification`() = runTest {
         val id = fixture.connect()
         val size = LibraryConstants.WRITE_BATCH_SIZE

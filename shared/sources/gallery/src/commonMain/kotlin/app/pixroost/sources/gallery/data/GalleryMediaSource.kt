@@ -71,7 +71,9 @@ class GalleryMediaSource(
                 val scan = result.value
                 scan.pages.emitTo(this) {
                     appCatching(::mapError) {
-                        if (scan.pages.multiplePages) withContext(dispatchers.io) { scanner.verifyBoundary(scan) }
+                        if (scan.pages.multiplePages) {
+                            withContext(dispatchers.io) { scanner.verifyBoundary(scan.boundary) }
+                        }
                         checkpoints.finish(scan)
                     }
                 }
