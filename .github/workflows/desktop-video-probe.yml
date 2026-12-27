@@ -1,0 +1,34 @@
+name: Desktop video probe
+on:
+  pull_request:
+    paths:
+      - 'docs/tech/spikes/desktop-video/sync/**'
+      - '.github/workflows/desktop-video-probe.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-video-probe-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  timing:
+    name: Linux isolated decoder
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
+        with:
+          distribution: temurin
+          java-version: 25
+      - name: Install test clip generator
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y ffmpeg
+      - name: Check synthetic playback across pipes
+        run: python3 -B docs/tech/spikes/desktop-video/sync/run.py --repeat 3
