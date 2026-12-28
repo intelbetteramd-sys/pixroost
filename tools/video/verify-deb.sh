@@ -12,6 +12,8 @@ if grep -Ei '/(libvlc[^/]*|plugins\.dat|[^/]*_plugin\.so)( -> .*|$)' "$work/file
     exit 1
 fi
 package="$(dpkg-deb --field "${debs[0]}" Package)"
+# Minimal hosted images lack the standard XDG directory used by jpackage's desktop menu script.
+sudo install -d /usr/share/desktop-directories
 sudo apt-get install --no-install-recommends -y "./${debs[0]}"
 launcher="$(dpkg-query -L "$package" | grep -E '^/opt/[^/]+/bin/[^/]+$' | head -1)"
 test -x "$launcher"

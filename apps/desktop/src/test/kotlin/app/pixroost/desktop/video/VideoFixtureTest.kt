@@ -1,9 +1,14 @@
 package app.pixroost.desktop.video
 
 import app.pixroost.core.result.AppResult
+import app.pixroost.database.model.SourceStatus
 import app.pixroost.desktop.library.DesktopLibrarySourcesFixture
 import app.pixroost.desktop.video.DesktopVideo.State
 import app.pixroost.desktop.video.mp4.Mp4Profile
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -33,8 +38,40 @@ class VideoFixtureTest {
         val inventory = RuntimeInventory.digest(libraries, jar, runtime)
         println("Pinned synthetic runtime on " + (if (windows) "Windows" else "Linux") + " " + inventory)
         val installation = DecoderInstallation(runtime, jar, libraries, inventory)
+        disableDuringUse(root, installation)
         for (name in listOf("clip.mp4", "silent.mp4", "hd.mp4")) {
             exercise(root, name, installation)
+        }
+    }
+
+    private suspend fun disableDuringUse(root: Path, factory: DecoderFactory) {
+        DesktopLibrarySourcesFixture().use { fixture ->
+            Files.copy(root.resolve("clip.mp4"), fixture.root.resolve("test.mp4"))
+            fixture.withSession {
+                folders.connect(fixture.root)
+                refresh()
+                val original = database.sourceDao().getAll().single()
+                val item = connections.repository.getPage(10, timeZone = TimeZone.UTC).groups.single().items.single()
+                val session = CompletableDeferred<DesktopVideo>()
+                val owner = DesktopVideoSource(connections) { input ->
+                    DesktopVideo(input, factory) { CountingDevice(AtomicInteger()) }
+                }
+                coroutineScope {
+                    val playing = async {
+                        owner.withVideo<Unit>(item.assetId) { active ->
+                            active.play()
+                            playing(active, 300)
+                            session.complete(active)
+                            awaitCancellation()
+                        }
+                    }
+                    val active = withTimeout(25_000) { session.await() }
+                    database.sourceDao().update(original.copy(status = SourceStatus.DISABLED))
+                    assertIs<AppResult.Failure>(withTimeout(5000) { playing.await() })
+                    assertEquals(State.CLOSED, active.snapshot().state())
+                    assertNull(active.frame())
+                }
+            }
         }
     }
 
@@ -70,8 +107,9 @@ class VideoFixtureTest {
                     assertNull(session.frame())
                     assertEquals(State.PAUSED, session.snapshot().state())
                     session.play()
-                    playing(session, 8400)
+                    playing(session, 8000)
                     assertSeekMarker(session)
+                    playing(session, 8400)
                     Files.move(clip, fixture.privateDirectory.resolve("moved.mp4"))
                     withTimeout(5000) { while (session.snapshot().state() != State.FAILED) delay(10) }
                     assertNull(session.frame())
@@ -83,13 +121,19 @@ class VideoFixtureTest {
     }
 
     private suspend fun assertSeekMarker(session: DesktopVideo) = withTimeout(4500) {
+        var last = -1L
         while (true) {
+            while (session.snapshot().frames() == last) delay(5)
+            last = session.snapshot().frames()
             val frame = assertNotNull(session.frame())
             val data = frame.bgra()
             val row = frame.height() / 2 * frame.pitch()
             fun white(tenths: Int) = data[row + (frame.width() * tenths / 10) * 4].toUByte().toInt() > 160
             if (white(5)) {
-                assertTrue(white(9) && !white(1) && !white(3) && !white(7), "Expected marker 8")
+                assertTrue(
+                    white(9) && !white(1) && !white(3) && !white(7),
+                    "Expected marker 8, got " + listOf(white(1), white(3), white(7), white(9)) + session.snapshot(),
+                )
                 break
             }
             delay(10)

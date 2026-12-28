@@ -15,12 +15,17 @@ public final class DesktopVideo implements AutoCloseable {
     public record Snapshot(State state, long positionMs, long durationMs, long frames) {}
     public record Frame(int width, int height, int pitch, byte[] bgra) {}
 
+    private final java.util.function.LongSupplier nanos;
     private final FolderVideo source;
     private final Mp4Profile profile;
     private final DecoderFactory decoder;
     private final AudioDevice.Factory audio;
-    private final ScheduledExecutorService checks = Executors.newSingleThreadScheduledExecutor(
-            Thread.ofPlatform().daemon().name("video-access").factory());
+    private final ScheduledExecutorService checks = Executors.newScheduledThreadPool(2,
+            Thread.ofPlatform().daemon().name("video-watch-", 0).factory());
+    // Retain only the last pending seek while a previous interval is releasing its process.
+    private final ExecutorService intervals = new ThreadPoolExecutor(1, 1, 0, TimeUnit.MILLISECONDS,
+            new ArrayBlockingQueue<>(1), Thread.ofPlatform().daemon().name("video-control").factory(),
+            new ThreadPoolExecutor.DiscardOldestPolicy());
     private Interval current;
     private State state = State.PAUSED;
     private long position;
@@ -35,11 +40,19 @@ public final class DesktopVideo implements AutoCloseable {
     }
 
     DesktopVideo(FolderVideo source, DecoderFactory decoder, AudioDevice.Factory audio) throws IOException {
+        this(source, decoder, audio, System::nanoTime);
+    }
+
+    DesktopVideo(FolderVideo source, DecoderFactory decoder, AudioDevice.Factory audio,
+                 java.util.function.LongSupplier nanos) throws IOException {
+        this.nanos = nanos;
         this.source = source;
         this.decoder = decoder;
         this.audio = audio;
         profile = Mp4Profile.inspect(source);
         checks.scheduleWithFixedDelay(this::checkAccess, 0, 250, TimeUnit.MILLISECONDS);
+        // validate() can wait for an in-flight read. Its own timeout must run independently.
+        checks.scheduleWithFixedDelay(this::checkTimeout, 250, 250, TimeUnit.MILLISECONDS);
     }
 
     public synchronized Snapshot snapshot() {
@@ -60,7 +73,7 @@ public final class DesktopVideo implements AutoCloseable {
     private void start() {
         current = new Interval(position);
         state = State.STARTING;
-        Thread.ofPlatform().daemon().name("video-control").start(current);
+        intervals.execute(current);
     }
 
     public void pause() {
@@ -98,24 +111,33 @@ public final class DesktopVideo implements AutoCloseable {
     private void checkAccess() {
         try {
             source.validate();
-            Interval interval;
-            synchronized (this) { interval = current; }
-            if (interval != null && interval.stalled()) terminate(interval, State.FAILED);
         } catch (Exception failure) {
             terminate(null, State.FAILED);
         }
     }
 
+    private void checkTimeout() {
+        Interval interval;
+        synchronized (this) { interval = current; }
+        if (interval != null && interval.stalled()) terminate(interval, State.FAILED);
+    }
+
     private void terminate(Interval expected, State result) {
         Interval old;
         synchronized (this) {
-            if (terminal() || (expected != null && current != expected)) return;
+            if (terminal()) {
+                // Source cancellation can close a pending read just before the owner explicitly closes us.
+                if (result == State.CLOSED) state = State.CLOSED;
+                return;
+            }
+            if (expected != null && current != expected) return;
             state = result;
             old = current;
             picture = null;
             current = null;
         }
-        checks.shutdownNow();
+        checks.shutdown();
+        intervals.shutdownNow();
         try { source.close(); }
         finally { if (old != null) old.stop(); }
     }
@@ -125,15 +147,16 @@ public final class DesktopVideo implements AutoCloseable {
     private final class Interval implements Runnable {
         private final long offset;
         private volatile boolean stopped;
+        private Thread starting;
         private volatile DecoderProcess process;
         private volatile PcmOutput pcm;
-        private final PlaybackProgress timer = new PlaybackProgress(System.nanoTime());
+        private final PlaybackProgress timer = new PlaybackProgress(nanos.getAsLong());
         private volatile boolean receivedFrame;
 
         Interval(long offset) { this.offset = offset; }
 
         boolean stalled() {
-            return timer.stalled(System.nanoTime()) ||
+            return timer.stalled(nanos.getAsLong()) ||
                     (pcm != null && pcm.stalled());
         }
 
@@ -141,7 +164,17 @@ public final class DesktopVideo implements AutoCloseable {
             try {
                 if (stopped) return;
                 source.validate();
-                var launched = decoder.open(profile, source.getSize(), offset);
+                if (stopped) return;
+                synchronized (this) {
+                    if (stopped) return;
+                    starting = Thread.currentThread();
+                }
+                DecoderProcess launched;
+                try {
+                    launched = decoder.open(profile, source.getSize(), offset);
+                } finally {
+                    synchronized (this) { starting = null; }
+                }
                 synchronized (this) {
                     if (stopped) {
                         launched.close();
@@ -170,7 +203,7 @@ public final class DesktopVideo implements AutoCloseable {
             synchronized (DesktopVideo.this) {
                 if (current == this) {
                     position = Math.clamp(ms, offset, profile.durationMs());
-                    timer.record(position, System.nanoTime());
+                    timer.record(position, nanos.getAsLong());
                 }
             }
         }
@@ -209,9 +242,11 @@ public final class DesktopVideo implements AutoCloseable {
             synchronized (this) {
                 if (stopped) return;
                 stopped = true;
+                if (starting != null) starting.interrupt();
             }
-            try { if (pcm != null) pcm.close(); }
-            finally { if (process != null) process.close(); }
+            // Never let an unresponsive driver delay termination of the sandbox.
+            if (pcm != null) pcm.close();
+            if (process != null) process.close();
         }
     }
 }

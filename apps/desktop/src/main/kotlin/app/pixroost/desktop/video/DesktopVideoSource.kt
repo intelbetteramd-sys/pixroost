@@ -7,8 +7,12 @@ import app.pixroost.sources.folder.data.FolderMediaSource
 import app.pixroost.sources.folder.data.FolderVideo
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
 
 /** Keeps the Room selection and the pinned descriptor scoped to the same caller. */
 internal class DesktopVideoSource(
@@ -20,24 +24,24 @@ internal class DesktopVideoSource(
         val original = candidates.first()
         val source = original?.let { connections.resolver.resolve(it.ref.sourceId) } as? FolderMediaSource
         if (source == null || original == null) return AppResult.Failure(NotFoundError())
-        return source.withVideo(original.ref) { input ->
-            create(input).use { session ->
-                coroutineScope {
-                    val watch = launch(start = CoroutineStart.UNDISPATCHED) {
-                        candidates.collect {
-                            if (it != original || connections.resolver.resolve(original.ref.sourceId) !== source) {
-                                session.close()
+        val valid = candidates.map {
+            it == original && connections.resolver.resolve(original.ref.sourceId) === source
+        }
+        return VideoSelection.whileValid(valid) {
+            source.withVideo(original.ref) { input ->
+                create(input).use { session ->
+                    coroutineScope {
+                        val guard = launch(start = CoroutineStart.UNDISPATCHED) {
+                            suspendCancellableCoroutine<Nothing> { wait ->
+                                wait.invokeOnCancellation { session.close() }
                             }
                         }
-                    }
-                    try {
-                        check(
-                            candidates.first() == original &&
-                                connections.resolver.resolve(original.ref.sourceId) === source,
-                        )
-                        use(session)
-                    } finally {
-                        watch.cancel()
+                        try {
+                            currentCoroutineContext().ensureActive()
+                            use(session)
+                        } finally {
+                            guard.cancel()
+                        }
                     }
                 }
             }

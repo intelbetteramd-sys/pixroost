@@ -42,7 +42,8 @@ final class DecoderInstallation implements DecoderFactory {
                 windows ? libraries.resolve("libvlc.dll").toString() : "/usr/lib/x86_64-linux-gnu/libvlc.so.5",
                 Long.toString(size), Integer.toString(profile.width()), Integer.toString(profile.height()),
                 Long.toString(offsetMs));
-        if (windows) return WindowsDecoder.launch(java, worker, libraries, options);
+        if (Thread.currentThread().isInterrupted()) throw new InterruptedIOException();
+        if (windows) return WindowsDecoder.launch(new LaunchPlan(java, worker, libraries, options));
         return LinuxDecoder.launch(runtime, worker, libraries, options);
     }
 }

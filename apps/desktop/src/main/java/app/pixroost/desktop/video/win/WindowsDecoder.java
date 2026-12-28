@@ -1,6 +1,7 @@
 package app.pixroost.desktop.video.win;
 
 import app.pixroost.desktop.video.DecoderProcess;
+import app.pixroost.desktop.video.LaunchPlan;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -21,14 +22,13 @@ import static java.nio.charset.StandardCharsets.UTF_16LE;
 public final class WindowsDecoder {
     private WindowsDecoder() {}
 
-    public static DecoderProcess launch(Path java, Path workerJar, Path vlcDirectory, List<String> args)
-            throws IOException {
+    public static DecoderProcess launch(LaunchPlan plan) throws IOException {
         if (!System.getProperty("os.name").startsWith("Windows")
                 || !"amd64".equalsIgnoreCase(System.getProperty("os.arch")) || ADDRESS.byteSize() != POINTER) {
             throw new IOException("Windows x64 required");
         }
         try {
-            return start(java, workerJar, vlcDirectory, args);
+            return start(plan.java, plan.jar, plan.libraries, plan.options);
         } catch (LinkageError | RuntimeException failure) {
             throw new IOException("Windows decoder isolation unavailable", failure);
         }

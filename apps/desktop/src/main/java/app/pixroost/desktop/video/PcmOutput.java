@@ -93,7 +93,8 @@ final class PcmOutput implements AutoCloseable {
         if (closed.compareAndSet(false, true)) {
             pending.clear();
             LockSupport.unpark(worker);
-            release();
+            // A native write may hold the same driver lock as close. Never wait for it on the caller.
+            if (active.get() != null) Thread.ofPlatform().daemon().name("video-pcm-close").start(this::release);
         }
     }
 }
