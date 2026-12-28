@@ -1,19 +1,22 @@
 package app.pixroost.feature.library.ui
 
+import androidx.compose.foundation.layout.Column
+import androidx.compose.material3.Text
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.v2.runDesktopComposeUiTest
-import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import app.pixroost.designsystem.theme.PixroostFormFactor
 import app.pixroost.designsystem.theme.PixroostTheme
+import app.pixroost.designsystem.theme.PixroostTokens
 import app.pixroost.feature.library.ui.component.LibraryPhotoHeader
 import app.pixroost.feature.library.ui.component.LibraryVideoHeader
 import app.pixroost.feature.library.ui.model.LibraryVideoState
@@ -56,29 +59,36 @@ class LibraryViewerHeaderTest {
             setContent {
                 CompositionLocalProvider(LocalDensity provides Density(1f, scale)) {
                     PixroostTheme(formFactor = form) {
-                        val close = remember { FocusRequester() }
-                        if (video) {
-                            val item = LibraryVisualCases.videos.state.groups.first().items.first()
-                                .copy(takenAt = if (dated) Instant.fromEpochMilliseconds(0) else null)
-                            LibraryVideoHeader(LibraryVideoState(item, name), {
-                            }, {}, close, remember { FocusRequester() })
-                        } else {
-                            LibraryPhotoHeader(name, {}, {}, false, close)
+                        Column(Modifier.verticalScroll(rememberScrollState())) {
+                            // A separate reference line, outside the header and its wrapping constraints.
+                            Text("Ag", style = PixroostTokens.typography.heading)
+                            val close = remember { FocusRequester() }
+                            if (video) {
+                                val item = LibraryVisualCases.videos.state.groups.first().items.first()
+                                    .copy(takenAt = if (dated) Instant.fromEpochMilliseconds(0) else null)
+                                LibraryVideoHeader(
+                                    state = LibraryVideoState(item, name),
+                                    onClose = {},
+                                    onWhere = {},
+                                    close = close,
+                                    where = remember { FocusRequester() },
+                                )
+                            } else {
+                                LibraryPhotoHeader(name, {}, {}, false, close)
+                            }
                         }
                     }
                 }
             }
             val tag = if (video) "library-video-close" else "library-photo-close"
             val button = onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
-            val results = mutableListOf<TextLayoutResult>()
-            val title = onNodeWithText(name, useUnmergedTree = true)
-            title.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(results) }
-            val layout = results.single()
-            val center = title.fetchSemanticsNode().boundsInRoot.top +
-                (layout.getLineTop(0) + layout.getLineBottom(0)) / 2f
-            assertEquals(center, button.center.y, 1f, "$tag $form $scale dated=$dated")
+            val singleLine = onNodeWithText("Ag").fetchSemanticsNode().boundsInRoot.height
+            val title = onNodeWithText(name, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+            val center = title.top + singleLine / 2f
+            assertTrue(singleLine > 0f)
+            assertEquals(center, button.center.y, 1f, "$tag $form $scale dated=$dated button=$button title=$title")
             if (mobile) assertTrue(button.width >= 48 && button.height >= 48)
-            if (name.startsWith("Long")) assertTrue(layout.lineCount > 1)
+            if (name.startsWith("Long")) assertTrue(title.height > singleLine)
         }
     }
 }
