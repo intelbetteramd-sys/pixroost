@@ -16,15 +16,16 @@ public class BoundaryTest {
         if (fixture == null) return;
         var root = Path.of(fixture).toRealPath();
         var container = root.resolve("worker");
-        var probeJar = Files.createTempFile(container, "probe", ".jar");
-        var sentinel = Files.createTempFile(root, "outside", ".txt");
-        Files.writeString(sentinel, "private marker");
         boolean windows = System.getProperty("os.name").startsWith("Windows");
         boolean checkTrace = "1".equals(System.getenv("PIXROOST_WORKER_AUDIT")) && !windows;
         if (checkTrace && (!"github-hosted".equals(System.getenv("PIXROOST_RUNNER")) ||
                 !"true".equals(System.getenv("GITHUB_ACTIONS")))) throw new IOException("Hosted VM required");
-        var trace = checkTrace ? Files.createTempFile(root, "denial-", ".trace") : null;
+        var probeJar = Files.createTempFile(container, "probe", ".jar");
+        Path sentinel = null, trace = null;
         try {
+            sentinel = Files.createTempFile(root, "outside", ".txt");
+            Files.writeString(sentinel, "private marker");
+            if (checkTrace) trace = Files.createTempFile(root, "denial-", ".trace");
             addProbe(container.resolve("pixroost-decoder.jar"), probeJar);
             var jre = root.resolve("jre");
             var libs = root.resolve("engine");
@@ -58,9 +59,9 @@ public class BoundaryTest {
                 System.out.println("Sandbox denied outside read, library write and IPv4 socket");
             }
         } finally {
-            if (checkTrace) Files.deleteIfExists(trace);
+            if (trace != null) Files.deleteIfExists(trace);
             Files.deleteIfExists(probeJar);
-            Files.deleteIfExists(sentinel);
+            if (sentinel != null) Files.deleteIfExists(sentinel);
         }
     }
 

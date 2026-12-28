@@ -26,6 +26,7 @@ public final class DesktopVideo implements AutoCloseable {
     private final ExecutorService intervals = new ThreadPoolExecutor(1, 1, 0, TimeUnit.MILLISECONDS,
             new ArrayBlockingQueue<>(1), Thread.ofPlatform().daemon().name("video-control").factory(),
             new ThreadPoolExecutor.DiscardOldestPolicy());
+    private final CountDownLatch released = new CountDownLatch(1);
     private volatile Long validationStarted;
     private Interval current;
     private State state = State.PAUSED;
@@ -147,13 +148,34 @@ public final class DesktopVideo implements AutoCloseable {
             picture = null;
             current = null;
         }
-        checks.shutdown();
-        intervals.shutdownNow();
-        try { source.close(); }
-        finally { if (old != null) old.stop(); }
+        try {
+            checks.shutdown();
+            intervals.shutdownNow();
+            try { source.close(); }
+            finally { if (old != null) old.stop(); }
+        } finally { released.countDown(); }
     }
 
-    @Override public void close() { terminate(null, State.CLOSED); }
+    @Override public void close() {
+        terminate(null, State.CLOSED);
+        // An error may already have published FAILED while another thread is still releasing the
+        // process. Wait outside the session monitor, including any interrupted verification/launch.
+        long until = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+        boolean interrupted = false;
+        try {
+            while (System.nanoTime() < until) {
+                try {
+                    if (released.await(until - System.nanoTime(), TimeUnit.NANOSECONDS) &&
+                            intervals.awaitTermination(until - System.nanoTime(), TimeUnit.NANOSECONDS)) return;
+                } catch (InterruptedException retry) {
+                    interrupted = true;
+                }
+            }
+            synchronized (this) { state = State.FAILED; }
+        } finally {
+            if (interrupted) Thread.currentThread().interrupt();
+        }
+    }
 
     private final class Interval implements Runnable {
         private final long offset;

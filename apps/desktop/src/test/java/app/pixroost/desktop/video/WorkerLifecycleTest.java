@@ -194,6 +194,39 @@ public class WorkerLifecycleTest {
         }
     }
 
+    @Test public void closeWaitsForTeardownAlreadyStartedByAReadError() throws Exception {
+        if (!enabled()) return;
+        var closing = new CountDownLatch(1);
+        var released = new CompletableFuture<Void>();
+        var fake = new DecoderProcess() {
+            public InputStream output() { return InputStream.nullInputStream(); }
+            public InputStream frames() { return InputStream.nullInputStream(); }
+            public OutputStream input() { return OutputStream.nullOutputStream(); }
+            public boolean isAlive() { return !released.isDone(); }
+            public void close() {
+                closing.countDown();
+                released.join();
+            }
+        };
+        try (var source = new Clip(); var session = new DesktopVideo(source, (p, bytes, offset) -> fake, Device::new)) {
+            session.play();
+            assertTrue(closing.await(4, TimeUnit.SECONDS));
+            assertEquals(DesktopVideo.State.FAILED, session.snapshot().state());
+            var started = new CountDownLatch(1);
+            var done = CompletableFuture.runAsync(() -> {
+                started.countDown();
+                session.close();
+            });
+            try {
+                assertTrue(started.await(4, TimeUnit.SECONDS));
+                await(() -> session.snapshot().state() == DesktopVideo.State.CLOSED);
+                assertThrows(TimeoutException.class, () -> done.get(100, TimeUnit.MILLISECONDS));
+            } finally { released.complete(null); }
+            done.get(4, TimeUnit.SECONDS);
+            assertFalse(fake.isAlive());
+        } finally { released.complete(null); }
+    }
+
     @Test public void deviceMustBeReadyBeforeStartingTheDecoderClock() throws Exception {
         if (!enabled()) return;
         var ready = new CountDownLatch(1);
