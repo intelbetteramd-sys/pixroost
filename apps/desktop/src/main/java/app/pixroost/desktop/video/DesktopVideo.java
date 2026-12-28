@@ -175,7 +175,13 @@ public final class DesktopVideo implements AutoCloseable {
             try {
                 if (stopped) return;
                 source.validate();
-                if (stopped) return;
+                if (profile.audio()) {
+                    synchronized (this) {
+                        if (stopped) return;
+                        pcm = new PcmOutput(audio, () -> terminate(this, State.FAILED));
+                    }
+                    pcm.awaitReady();
+                }
                 synchronized (this) {
                     if (stopped) return;
                     starting = Thread.currentThread();
@@ -221,8 +227,7 @@ public final class DesktopVideo implements AutoCloseable {
 
         private synchronized void samples(byte[] data, long due) throws IOException {
             if (stopped) return;
-            if (!profile.audio()) throw new IOException("Unexpected audio");
-            if (pcm == null) pcm = new PcmOutput(audio, () -> terminate(this, State.FAILED));
+            if (pcm == null) throw new IOException("Unexpected audio");
             pcm.enqueue(data, due);
         }
 

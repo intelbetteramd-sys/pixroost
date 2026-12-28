@@ -29,7 +29,8 @@ docker cp "$cid:/usr/lib/x86_64-linux-gnu" "$work/libs"
 python3 -B tools/video/prepare.py --image "$image" --libs "$work/libs" --output apps/desktop/build/decoder-test
 # No relaxation of host namespace policy is permitted. Exercise the exact packaged JVM first.
 fixture="$PWD/apps/desktop/build/decoder-test"
-test -f "$fixture/engine/ld-linux-x86-64.so.2"
+test -x "$fixture/engine/ld-linux-x86-64.so.2"
+test -x "$fixture/jre/bin/java"
 test -f "$fixture/engine/libvlc.so.5"
 test -f "$fixture/engine/libseccomp.so.2"
 /usr/bin/bwrap --unshare-all --die-with-parent --new-session --cap-drop ALL --clearenv \

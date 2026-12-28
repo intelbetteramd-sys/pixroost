@@ -9,5 +9,6 @@ public interface DecoderProcess extends AutoCloseable {
     InputStream frames();
     OutputStream input();
     boolean isAlive();
+    default long processId() { throw new UnsupportedOperationException(); }
     @Override void close();
 }

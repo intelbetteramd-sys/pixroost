@@ -71,6 +71,7 @@ public final class WindowsDecoder {
         private MemorySegment process = NULL;
         private MemorySegment thread = NULL;
         private String profile;
+        private long pid;
         private boolean closed;
 
         private MemorySegment createProfile(Arena arena, MemorySegment state) throws IOException {
@@ -125,6 +126,7 @@ public final class WindowsDecoder {
                             command.environment(), command.cwd(), start, info);
                     process = info.get(ADDRESS, 0);
                     thread = info.get(ADDRESS, POINTER);
+                    pid = Integer.toUnsignedLong(info.get(JAVA_INT, POINTER * 2));
                 } finally {
                     stdin.releaseChild();
                     stdout.releaseChild();
@@ -138,6 +140,7 @@ public final class WindowsDecoder {
             thread = NULL;
         }
 
+        @Override public long processId() { return pid; }
         @Override public InputStream output() { return output; }
         @Override public InputStream frames() { return frames; }
         @Override public OutputStream input() { return input; }

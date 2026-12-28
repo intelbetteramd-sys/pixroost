@@ -194,6 +194,31 @@ public class WorkerLifecycleTest {
         }
     }
 
+    @Test public void deviceMustBeReadyBeforeStartingTheDecoderClock() throws Exception {
+        if (!enabled()) return;
+        var ready = new CountDownLatch(1);
+        var initializing = new CountDownLatch(1);
+        var launch = new CountDownLatch(1);
+        var early = new AtomicBoolean();
+        try (var source = new Clip(); var session = new DesktopVideo(source, (profile, size, offset) -> {
+            early.set(ready.getCount() != 0);
+            launch.countDown();
+            throw new IOException("Synthetic startup refusal");
+        }, () -> {
+            initializing.countDown();
+            waitUntilReleased(ready);
+            return new Device();
+        })) {
+            session.play();
+            assertTrue(initializing.await(3, TimeUnit.SECONDS));
+            assertEquals(1, launch.getCount());
+            ready.countDown();
+            assertTrue(launch.await(3, TimeUnit.SECONDS));
+            assertFalse(early.get());
+            await(() -> session.snapshot().state() == DesktopVideo.State.FAILED);
+        } finally { ready.countDown(); }
+    }
+
     @Test public void seekingWhilePlayingDropsOldFramesAndReachesEnd() throws Exception {
         if (!enabled()) return;
         var actual = factory();

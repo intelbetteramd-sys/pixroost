@@ -19,6 +19,8 @@ public class BoundaryTest {
         var probeJar = Files.createTempFile(container, "probe", ".jar");
         var sentinel = Files.createTempFile(root, "outside", ".txt");
         Files.writeString(sentinel, "private marker");
+        var trace = root.resolve("denial.trace");
+        boolean checkTrace = "1".equals(System.getenv("PIXROOST_WORKER_AUDIT"));
         try {
             addProbe(container.resolve("pixroost-decoder.jar"), probeJar);
             var jre = root.resolve("jre");
@@ -29,7 +31,8 @@ public class BoundaryTest {
                     windows ? libs.resolve("libvlc.dll").toString() : "/usr/lib/x86_64-linux-gnu/libvlc.so.5",
                     sentinel.toString());
             try (var process = windows ? WindowsDecoder.launch(new LaunchPlan(jre.resolve("bin/java.exe"), probeJar, libs, options))
-                    : LinuxDecoder.launch(jre, probeJar, libs, options)) {
+                    : checkTrace ? PlaybackAudit.linux(trace, jre, probeJar, libs, options)
+                                 : LinuxDecoder.launch(jre, probeJar, libs, options)) {
                 long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(20);
                 while (process.isAlive() && System.nanoTime() < deadline) Thread.sleep(10);
                 assertFalse(process.isAlive());
@@ -44,9 +47,16 @@ public class BoundaryTest {
                 }
                 assertEquals(42, result);
                 assertEquals(-1, process.output().read());
+                if (checkTrace && !windows) {
+                    try (var lines = Files.lines(trace)) {
+                        assertTrue(lines.dropWhile(line -> !line.contains("execve(\"/runtime/bin/java\""))
+                                .anyMatch(line -> line.contains("socket(AF_INET,") && line.contains("EPERM")));
+                    }
+                }
                 System.out.println("Sandbox denied outside read, library write and IPv4 socket");
             }
         } finally {
+            if (checkTrace && !windows) Files.deleteIfExists(trace);
             Files.deleteIfExists(probeJar);
             Files.deleteIfExists(sentinel);
         }

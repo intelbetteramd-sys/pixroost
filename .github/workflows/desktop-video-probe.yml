@@ -103,6 +103,12 @@ jobs:
         shell: bash
         run: |
           ./gradlew -Ppixroost.verifyDecoderPackage=true "-Ppixroost.videoFixture=${GITHUB_WORKSPACE//\\//}/apps/desktop/build/decoder-test" :apps:desktop:test --tests '*video.*Test*'
+      - name: Finish interrupted worker audit
+        if: always() && runner.os == 'Windows' && env.PIXROOST_TRACE_DIRECTORY != ''
+        shell: powershell
+        env:
+          PIXROOST_RUNNER: ${{ runner.environment }}
+        run: ./tools/video/windows-audit.ps1 -Action Cleanup
       - name: Report fixture test counts
         if: always()
         shell: bash

@@ -10,6 +10,7 @@ import static app.pixroost.desktop.video.worker.VideoWire.*;
 final class PcmOutput implements AutoCloseable {
     private record Packet(byte[] pcm, long due) {}
     private final ArrayBlockingQueue<Packet> pending = new ArrayBlockingQueue<>(80);
+    private final CompletableFuture<Void> ready = new CompletableFuture<>();
     private final AtomicBoolean closed = new AtomicBoolean();
     private final AtomicReference<AudioDevice> active = new AtomicReference<>();
     private final Thread worker;
@@ -24,11 +25,21 @@ final class PcmOutput implements AutoCloseable {
             try {
                 var endpoint = factory.create();
                 active.set(endpoint);
+                ready.complete(null);
                 if (!closed.get()) pump(endpoint);
             } catch (Exception failure) {
+                ready.completeExceptionally(failure);
                 if (!closed.get()) failed.run();
             } finally { release(); }
         });
+    }
+
+    void awaitReady() throws InterruptedException, IOException {
+        try {
+            ready.get(3, TimeUnit.SECONDS);
+        } catch (ExecutionException | TimeoutException | CancellationException failure) {
+            throw new IOException("Audio initialization unavailable", failure);
+        }
     }
 
     void enqueue(byte[] samples, long deadline) throws IOException {
@@ -91,6 +102,7 @@ final class PcmOutput implements AutoCloseable {
 
     public void close() {
         if (closed.compareAndSet(false, true)) {
+            ready.cancel(false);
             pending.clear();
             LockSupport.unpark(worker);
             // A native write may hold the same driver lock as close. Never wait for it on the caller.

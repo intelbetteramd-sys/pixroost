@@ -55,7 +55,10 @@ def linux(root, lib):
     # Resolve only regular libraries and in-tree package symlinks. No host paths in the staged tree.
     for source in lib.glob("*.so*"):
         if source.resolve().parent == lib and source.is_file():
-            shutil.copyfile(source, engine / source.name)
+            target = engine / source.name
+            shutil.copyfile(source, target)
+            # The ELF interpreter must retain execute permission even on a read-only mount.
+            target.chmod(source.stat().st_mode & 0o755)
     for name in modules("so"):
         source = lib / "vlc" / name
         if not source.resolve(strict=True).is_relative_to(lib):
