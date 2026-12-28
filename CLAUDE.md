@@ -45,6 +45,8 @@ other screens are not drawn yet. Do not change the visual direction without the 
 
 Claude Code roles for this repository live in `.claude/agents/`: `developer`, `reviewer`, `architect-pragmatist`
 and `architect-skeptic` (debate decisions that are hard to reverse), `designer`, `tester`, `researcher`.
+For UI changes, the designer and lead use `docs/design/visual-review.md`. A visual sign-off requires
+fresh running-app evidence for the affected platforms and a recheck of the reported state.
 A lead session hands out issues to them and reports to the maintainer. Codex definitions live locally in
 `.codex/agents/`; do not assume that Claude-specific tools or model names exist in Codex.
 Local builds, tests and application checks are allowed. On Windows use `gradlew.bat`, JDK 25 and the
