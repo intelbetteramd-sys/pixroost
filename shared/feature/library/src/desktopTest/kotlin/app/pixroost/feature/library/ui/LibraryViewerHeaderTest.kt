@@ -28,7 +28,9 @@ class LibraryViewerHeaderTest {
     fun videoCloseTracksFirstLineWithOrWithoutDate() {
         for (dated in listOf(false, true)) {
             checkAlignment("ColorMotion.mp4", video = true, dated = dated)
-            checkAlignment("Long video filename ".repeat(3), video = true, dated = dated, scale = 2f)
+            for (scale in listOf(1f, 2f)) {
+                checkAlignment("Long video filename ".repeat(3), video = true, dated = dated, scale = scale)
+            }
         }
     }
 
@@ -36,7 +38,9 @@ class LibraryViewerHeaderTest {
     fun photoCloseTracksFirstLineOnPhoneAndDesktop() {
         for (form in PixroostFormFactor.entries) {
             checkAlignment("IMG_2041.jpg", video = false, form = form)
-            checkAlignment("Long photo filename ".repeat(4), video = false, form = form, scale = 2f)
+            for (scale in listOf(1f, 2f)) {
+                checkAlignment("Long photo filename ".repeat(6), video = false, form = form, scale = scale)
+            }
         }
     }
 
@@ -74,7 +78,7 @@ class LibraryViewerHeaderTest {
                 (layout.getLineTop(0) + layout.getLineBottom(0)) / 2f
             assertEquals(center, button.center.y, 1f, "$tag $form $scale dated=$dated")
             if (mobile) assertTrue(button.width >= 48 && button.height >= 48)
-            if (scale == 2f) assertTrue(layout.lineCount > 1)
+            if (name.startsWith("Long")) assertTrue(layout.lineCount > 1)
         }
     }
 }
