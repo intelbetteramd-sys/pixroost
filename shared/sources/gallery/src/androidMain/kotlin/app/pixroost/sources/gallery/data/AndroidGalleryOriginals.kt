@@ -105,10 +105,10 @@ internal class AndroidGalleryOriginals(
             } else {
                 key.uri()
             }
-            val descriptor = if (key.type == MediaType.VIDEO && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                openOriginalVideo(uri, signal)
+            val descriptor = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                openOriginalAsset(uri, signal)
             } else {
-                openOriginal(uri, signal)
+                resolver.openFileDescriptor(uri, "r", signal) ?: throw FileNotFoundException()
             }
             continuation.resume(descriptor, onCancellation = { _, value, _ -> appCatching { value.close() } })
         } catch (_: SecurityException) {
@@ -122,7 +122,7 @@ internal class AndroidGalleryOriginals(
 
     // Request original encoding on the first open. Some providers cannot convert an already open FD.
     @android.annotation.TargetApi(Build.VERSION_CODES.S)
-    private fun openOriginalVideo(uri: Uri, signal: CancellationSignal): ParcelFileDescriptor {
+    private fun openOriginalAsset(uri: Uri, signal: CancellationSignal): ParcelFileDescriptor {
         val options = Bundle().apply { putBoolean(MediaStore.EXTRA_ACCEPT_ORIGINAL_MEDIA_FORMAT, true) }
         val asset = resolver.openTypedAssetFileDescriptor(uri, "*/*", options, signal) ?: throw FileNotFoundException()
         val descriptor = asset.parcelFileDescriptor
@@ -135,29 +135,5 @@ internal class AndroidGalleryOriginals(
         }
         // The AssetFileDescriptor owns exactly this PFD. Transfer it to the playback session.
         return descriptor
-    }
-
-    private fun openOriginal(uri: Uri, signal: CancellationSignal): ParcelFileDescriptor {
-        val descriptor = resolver.openFileDescriptor(uri, "r", signal) ?: throw FileNotFoundException()
-        var original: ParcelFileDescriptor? = null
-        var transferred = false
-        try {
-            original = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                MediaStore.getOriginalMediaFormatFileDescriptor(context, descriptor)
-            } else {
-                descriptor
-            }
-            if (original !== descriptor) descriptor.close()
-            transferred = true
-            return original
-        } finally {
-            if (!transferred) {
-                try {
-                    original?.takeIf { it !== descriptor }?.close()
-                } finally {
-                    descriptor.close()
-                }
-            }
-        }
     }
 }
