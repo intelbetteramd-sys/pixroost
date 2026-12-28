@@ -1,20 +1,14 @@
 package app.pixroost.feature.library.ui.component
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.style.TextOverflow
 import app.pixroost.designsystem.theme.PixroostSpacing
-import app.pixroost.designsystem.theme.PixroostTokens
-import app.pixroost.designsystem.ui.component.LabeledIconButton
 import app.pixroost.designsystem.ui.component.TonalButton
 import app.pixroost.feature.library.resources.Res
 import app.pixroost.feature.library.resources.feed_video
@@ -36,26 +30,15 @@ internal fun LibraryVideoHeader(
         horizontalArrangement = Arrangement.spacedBy(PixroostSpacing.space12),
         verticalArrangement = Arrangement.spacedBy(PixroostSpacing.space8),
     ) {
-        Row(
-            Modifier.weight(1f),
-            horizontalArrangement = Arrangement.spacedBy(PixroostSpacing.space12),
-        ) {
-            LabeledIconButton(
-                stringResource(Res.string.video_close),
-                onClose,
-                Modifier.focusRequester(close).testTag("library-video-close"),
-            ) { LibraryCloseIcon() }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(PixroostSpacing.space8)) {
-                Text(
-                    state.fileName ?: stringResource(Res.string.feed_video),
-                    style = PixroostTokens.typography.heading,
-                    color = PixroostTokens.colors.text,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                LibraryPhotoDate(state.selectedItem?.takenAt)
-            }
-        }
+        LibraryViewerTitle(
+            title = state.fileName ?: stringResource(Res.string.feed_video),
+            closeLabel = stringResource(Res.string.video_close),
+            onClose = onClose,
+            modifier = Modifier.weight(1f),
+            closeModifier = Modifier.focusRequester(close).testTag("library-video-close"),
+            maxLines = 2,
+            takenAt = state.selectedItem?.takenAt,
+        )
         TonalButton(
             stringResource(Res.string.where_title),
             onWhere,

@@ -38,6 +38,13 @@ class LibraryVideoVisualCaptureTest {
         for (case in LibraryVisualCases.normal.filter { it.width == 360 || it.width == 840 }) {
             capture(case, paused, "paused")
             if (case.width == 360) {
+                val undated = paused.copy(
+                    selectedItem = paused.selectedItem?.copy(takenAt = null),
+                    fileName = "ColorMotion.mp4",
+                )
+                capture(case, undated, "undated")
+            }
+            if (case.width == 360) {
                 val landscape = case.copy(width = 740, height = 360)
                 capture(landscape, paused.copy(playing = true), "playing")
                 if (case.fontScale == 2f) {

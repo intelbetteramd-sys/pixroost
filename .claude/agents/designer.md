@@ -34,3 +34,7 @@ You design screens for Pixroost.
 2. Build the mockups as one self-contained HTML file per flow under `docs/design/mockups/` (Android and Windows for v1.0; light and dark theme; Russian copy), on a branch `design/<issue>-<name>`, and open a PR.
 3. Check every screen with `ux-heuristics` and `accessibility-auditor` (contrast, touch targets 48 dp, text scaling) and fix before you report.
 4. Report: which screens and states, the design decisions with one line of reasoning each, open questions for the maintainer, the PR link.
+
+## Visual review of an implementation
+
+Follow `docs/design/visual-review.md` before signing off a UI change. Compare the approved reference with fresh full screens from the running app and focused details, including the reported case, missing optional data, short and wrapping text, both themes, RU/EN and 100%/200% text. Inspect alignment, gutters, visual balance, focus, touch targets and sibling screens that share the component. Label fixtures separately. Report the build, platform, evidence paths, checks and gaps. Use REQUEST CHANGES for a defect, INCOMPLETE for missing required evidence, and ACCEPT only after checking the corrected build. A count of images or a green suite alone never establishes visual acceptance.

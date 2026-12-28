@@ -68,6 +68,10 @@ class LibraryPhotoVisualCaptureTest {
 
     private fun captureVariants(case: LibraryVisualCase, state: LibraryPhotoState, loader: coil3.ImageLoader) {
         capture(case, state, loader, false, "normal")
+        if (case.width == 360 || case.width == 1280) {
+            val undated = state.copy(selectedItem = state.selectedItem?.copy(takenAt = null))
+            capture(case, undated, loader, false, "undated")
+        }
         capturePaging(case, state, loader)
         val russianNormal = case.fontScale == 1f && case.locale.language == "ru"
         val englishLarge = case.fontScale == 2f && case.locale.language == "en"
