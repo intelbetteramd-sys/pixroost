@@ -9,9 +9,15 @@ import java.util.concurrent.TimeUnit;
 final class LinuxDecoder implements DecoderProcess {
     private final Process process;
 
-    private LinuxDecoder(Process process) { this.process = process; }
+    LinuxDecoder(Process process) { this.process = process; }
 
     static DecoderProcess launch(Path runtime, Path worker, Path libraries, List<String> options) throws IOException {
+        ProcessBuilder builder = new ProcessBuilder(command(runtime, worker, libraries, options));
+        builder.environment().clear();
+        return new LinuxDecoder(builder.start());
+    }
+
+    static List<String> command(Path runtime, Path worker, Path libraries, List<String> options) throws IOException {
         Path bwrap = Path.of("/usr/bin/bwrap");
         if (!Files.isExecutable(bwrap) || !Files.isRegularFile(bwrap, LinkOption.NOFOLLOW_LINKS)
                 || (int)Files.getAttribute(bwrap, "unix:uid") != 0 ||
@@ -26,9 +32,7 @@ final class LinuxDecoder implements DecoderProcess {
                 "--ro-bind", runtime.toString(), "/runtime", "--ro-bind", worker.toString(), "/worker.jar",
                 "--chdir", "/", "--", "/runtime/bin/java"));
         args.addAll(options);
-        ProcessBuilder builder = new ProcessBuilder(args);
-        builder.environment().clear();
-        return new LinuxDecoder(builder.start());
+        return List.copyOf(args);
     }
 
     public InputStream output() { return process.getInputStream(); }

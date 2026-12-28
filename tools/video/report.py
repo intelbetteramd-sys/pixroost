@@ -12,5 +12,5 @@ for report in Path("apps/desktop/build/test-results/test").glob("TEST-app.pixroo
                 print(line[:200])
                 break
     for line in root.findtext("system-out", "").splitlines():
-        if line.startswith(("Opening ", "Pinned synthetic", "Waiting for ", "Video metrics ", "Sandbox denied ")):
+        if line.startswith(("Opening ", "Pinned synthetic", "Waiting for ", "Video metrics ", "Sandbox denied ", "Worker diagnostic ", "Worker audit ")):
             print(line[:160])

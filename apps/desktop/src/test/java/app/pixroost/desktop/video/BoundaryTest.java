@@ -33,7 +33,16 @@ public class BoundaryTest {
                 long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(20);
                 while (process.isAlive() && System.nanoTime() < deadline) Thread.sleep(10);
                 assertFalse(process.isAlive());
-                assertEquals(42, process.output().read());
+                int result = process.output().read();
+                if (result != 42) {
+                    var error = new String(process.frames().readNBytes(2048), java.nio.charset.StandardCharsets.UTF_8);
+                    for (String token : List.of("bwrap:", "Permission denied", "java.lang.", "NoSuchFileException",
+                            "NoSuchElementException", "IllegalStateException", "IllegalArgumentException", "library",
+                            "AccessDeniedException", "NoClassDefFoundError", "UnsatisfiedLinkError", "GLIBC_")) {
+                        if (error.contains(token)) System.out.println("Worker diagnostic " + token);
+                    }
+                }
+                assertEquals(42, result);
                 assertEquals(-1, process.output().read());
                 System.out.println("Sandbox denied outside read, library write and IPv4 socket");
             }

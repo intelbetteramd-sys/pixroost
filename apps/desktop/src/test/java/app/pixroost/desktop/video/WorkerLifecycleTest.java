@@ -134,6 +134,11 @@ public class WorkerLifecycleTest {
 
     @Test public void timeoutIsIndependentOfBlockedValidation() throws Exception {
         if (!enabled()) return;
+        verifyStalledRead(false);
+        verifyStalledRead(true);
+    }
+
+    private void verifyStalledRead(boolean pause) throws Exception {
         var reading = new CountDownLatch(1);
         var validating = new CountDownLatch(1);
         var armed = new AtomicBoolean();
@@ -161,10 +166,66 @@ public class WorkerLifecycleTest {
             session.play();
             assertTrue(reading.await(20, TimeUnit.SECONDS));
             assertTrue(validating.await(5, TimeUnit.SECONDS));
+            if (pause) {
+                session.pause();
+                assertEquals(DesktopVideo.State.PAUSED, session.snapshot().state());
+            }
             clock.set(TimeUnit.SECONDS.toNanos(16));
             assertTrue(source.closed.await(4, TimeUnit.SECONDS));
             await(() -> !active.get().isAlive());
             assertEquals(DesktopVideo.State.FAILED, session.snapshot().state());
+            assertNull(session.frame());
+        }
+    }
+
+    @Test public void seekingWhilePlayingDropsOldFramesAndReachesEnd() throws Exception {
+        if (!enabled()) return;
+        var actual = factory();
+        var last = new AtomicReference<DecoderProcess>();
+        try (var source = new Clip(); var session = new DesktopVideo(source, (profile, size, offset) -> {
+            var process = actual.open(profile, size, offset);
+            last.set(process);
+            return process;
+        }, Device::new)) {
+            session.play();
+            await(() -> session.snapshot().frames() > 0);
+            var first = last.get();
+            session.seek(12_000);
+            assertFalse(first.isAlive());
+            await(() -> session.snapshot().positionMs() > 12_500);
+            await(() -> session.snapshot().state() == DesktopVideo.State.ENDED);
+            assertEquals(16_000, session.snapshot().positionMs());
+            await(() -> !last.get().isAlive());
+            session.play();
+            await(() -> session.snapshot().state() == DesktopVideo.State.PLAYING);
+            assertTrue(session.snapshot().positionMs() < 12_000);
+        }
+    }
+
+    @Test public void inconclusiveCheckOnPauseRevokesAnAlreadyDisplayedFrame() throws Exception {
+        if (!enabled()) return;
+        var hold = new AtomicBoolean();
+        var entered = new CountDownLatch(1);
+        var clock = new AtomicLong();
+        try (var source = new Clip() {
+            @Override public void validate() {
+                if (hold.get()) {
+                    entered.countDown();
+                    waitUntilReleased(closed);
+                }
+                super.validate();
+            }
+        }; var session = new DesktopVideo(source, factory(), Device::new, clock::get)) {
+            session.play();
+            await(() -> session.snapshot().frames() > 0);
+            session.pause();
+            assertNotNull(session.frame());
+            hold.set(true);
+            assertTrue(entered.await(5, TimeUnit.SECONDS));
+            clock.set(TimeUnit.SECONDS.toNanos(16));
+            assertTrue(source.closed.await(4, TimeUnit.SECONDS));
+            assertEquals(DesktopVideo.State.FAILED, session.snapshot().state());
+            assertNull(session.frame());
         }
     }
 

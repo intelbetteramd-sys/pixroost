@@ -64,6 +64,8 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends ffmpeg bubblewrap fakeroot xvfb xauth strace
+          /usr/bin/bwrap --version
+          /usr/bin/bwrap --unshare-all --new-session --cap-drop ALL --ro-bind /usr /usr --symlink usr/lib /lib --symlink usr/lib64 /lib64 -- /usr/bin/true
       - name: Build diagnostic image
         shell: bash
         run: ./gradlew -Ppixroost.verifyDecoderPackage=true :apps:desktop:createDistributable :apps:desktop:decoderJar

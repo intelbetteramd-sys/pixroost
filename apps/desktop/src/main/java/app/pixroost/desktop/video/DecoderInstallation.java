@@ -28,6 +28,12 @@ final class DecoderInstallation implements DecoderFactory {
     }
 
     @Override public DecoderProcess open(Mp4Profile profile, long size, long offsetMs) throws IOException {
+        var plan = verify(profile, size, offsetMs);
+        if (windows) return WindowsDecoder.launch(plan);
+        return LinuxDecoder.launch(runtime, worker, libraries, plan.options);
+    }
+
+    LaunchPlan verify(Mp4Profile profile, long size, long offsetMs) throws IOException {
         if (!Set.of("amd64", "x86_64").contains(System.getProperty("os.arch")) ||
                 (!windows && !System.getProperty("os.name").equals("Linux"))) throw new IOException();
         Path java = runtime.resolve(windows ? "bin/java.exe" : "bin/java");
@@ -43,7 +49,6 @@ final class DecoderInstallation implements DecoderFactory {
                 Long.toString(size), Integer.toString(profile.width()), Integer.toString(profile.height()),
                 Long.toString(offsetMs));
         if (Thread.currentThread().isInterrupted()) throw new InterruptedIOException();
-        if (windows) return WindowsDecoder.launch(new LaunchPlan(java, worker, libraries, options));
-        return LinuxDecoder.launch(runtime, worker, libraries, options);
+        return new LaunchPlan(java, worker, libraries, options);
     }
 }

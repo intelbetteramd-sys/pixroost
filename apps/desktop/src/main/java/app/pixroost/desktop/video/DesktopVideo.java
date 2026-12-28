@@ -26,6 +26,7 @@ public final class DesktopVideo implements AutoCloseable {
     private final ExecutorService intervals = new ThreadPoolExecutor(1, 1, 0, TimeUnit.MILLISECONDS,
             new ArrayBlockingQueue<>(1), Thread.ofPlatform().daemon().name("video-control").factory(),
             new ThreadPoolExecutor.DiscardOldestPolicy());
+    private volatile Long validationStarted;
     private Interval current;
     private State state = State.PAUSED;
     private long position;
@@ -109,14 +110,24 @@ public final class DesktopVideo implements AutoCloseable {
     private boolean terminal() { return state == State.CLOSED || state == State.FAILED; }
 
     private void checkAccess() {
+        validationStarted = nanos.getAsLong();
         try {
             source.validate();
         } catch (Exception failure) {
             terminate(null, State.FAILED);
+        } finally {
+            validationStarted = null;
         }
     }
 
     private void checkTimeout() {
+        // A paused session retains its last image. An inconclusive check must revoke it even if
+        // a stopped interval still holds the read monitor and no new playback interval exists.
+        Long started = validationStarted;
+        if (started != null && nanos.getAsLong() - started > TimeUnit.SECONDS.toNanos(15)) {
+            terminate(null, State.FAILED);
+            return;
+        }
         Interval interval;
         synchronized (this) { interval = current; }
         if (interval != null && interval.stalled()) terminate(interval, State.FAILED);
