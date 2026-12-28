@@ -254,12 +254,11 @@ public final class DesktopVideo implements AutoCloseable {
             } catch (Exception failure) { terminate(this, State.FAILED); }
         }
 
-        void stop() {
-            synchronized (this) {
-                if (stopped) return;
-                stopped = true;
-                if (starting != null) starting.interrupt();
-            }
+        synchronized void stop() {
+            // A concurrent EOF/close must wait for the owner of the process handle to finish teardown.
+            if (stopped) return;
+            stopped = true;
+            if (starting != null) starting.interrupt();
             // Never let an unresponsive driver delay termination of the sandbox.
             if (pcm != null) pcm.close();
             if (process != null) process.close();

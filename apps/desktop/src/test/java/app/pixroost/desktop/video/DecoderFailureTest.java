@@ -241,6 +241,18 @@ public class DecoderFailureTest {
     }
 
     @Test
+    public void firstPacketWaitsForItsOwnDeadlineEvenOnAPrimedLine() throws Exception {
+        var device = new AudioDeviceFake();
+        try (var output = new PcmOutput(() -> device, () -> fail("Unexpected audio failure"))) {
+            output.awaitReady();
+            long due = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(200);
+            output.enqueue(new byte[SAMPLE_BYTES], due);
+            await(device.writeEntered, "First PCM packet");
+            assertTrue(device.firstWrite >= due);
+        }
+    }
+
+    @Test
     public void lostAudioDeviceReportsFailureAndClosesOnce() throws Exception {
         var device = new AudioDeviceFake();
         device.connected = false;

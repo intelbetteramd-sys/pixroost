@@ -19,13 +19,15 @@ public class BoundaryTest {
         var probeJar = Files.createTempFile(container, "probe", ".jar");
         var sentinel = Files.createTempFile(root, "outside", ".txt");
         Files.writeString(sentinel, "private marker");
-        var trace = root.resolve("denial.trace");
-        boolean checkTrace = "1".equals(System.getenv("PIXROOST_WORKER_AUDIT"));
+        boolean windows = System.getProperty("os.name").startsWith("Windows");
+        boolean checkTrace = "1".equals(System.getenv("PIXROOST_WORKER_AUDIT")) && !windows;
+        if (checkTrace && (!"github-hosted".equals(System.getenv("PIXROOST_RUNNER")) ||
+                !"true".equals(System.getenv("GITHUB_ACTIONS")))) throw new IOException("Hosted VM required");
+        var trace = checkTrace ? Files.createTempFile(root, "denial-", ".trace") : null;
         try {
             addProbe(container.resolve("pixroost-decoder.jar"), probeJar);
             var jre = root.resolve("jre");
             var libs = root.resolve("engine");
-            var windows = System.getProperty("os.name").startsWith("Windows");
             var options = List.of("-XX:-UsePerfData", "--enable-native-access=ALL-UNNAMED", "-cp",
                     windows ? probeJar.toString() : "/worker.jar", BoundaryProbe.class.getName(),
                     windows ? libs.resolve("libvlc.dll").toString() : "/usr/lib/x86_64-linux-gnu/libvlc.so.5",
@@ -47,7 +49,7 @@ public class BoundaryTest {
                 }
                 assertEquals(42, result);
                 assertEquals(-1, process.output().read());
-                if (checkTrace && !windows) {
+                if (checkTrace) {
                     try (var lines = Files.lines(trace)) {
                         assertTrue(lines.dropWhile(line -> !line.contains("execve(\"/runtime/bin/java\""))
                                 .anyMatch(line -> line.contains("socket(AF_INET,") && line.contains("EPERM")));
@@ -56,7 +58,7 @@ public class BoundaryTest {
                 System.out.println("Sandbox denied outside read, library write and IPv4 socket");
             }
         } finally {
-            if (checkTrace && !windows) Files.deleteIfExists(trace);
+            if (checkTrace) Files.deleteIfExists(trace);
             Files.deleteIfExists(probeJar);
             Files.deleteIfExists(sentinel);
         }

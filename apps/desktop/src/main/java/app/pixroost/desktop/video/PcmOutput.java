@@ -25,6 +25,8 @@ final class PcmOutput implements AutoCloseable {
             try {
                 var endpoint = factory.create();
                 active.set(endpoint);
+                if (closed.get()) return;
+                endpoint.prepare();
                 ready.complete(null);
                 if (!closed.get()) pump(endpoint);
             } catch (Exception failure) {
@@ -71,7 +73,9 @@ final class PcmOutput implements AutoCloseable {
                 if (now - advanced > TimeUnit.SECONDS.toNanos(2)) throw new IOException("Device stalled");
             }
             Packet next = pending.peek();
-            if (next != null && now + 110_000_000L >= next.due) {
+            // The primed line is already running. A future first packet must not play during the lead-in.
+            long leadIn = sent == 0 ? 0 : 110_000_000L;
+            if (next != null && now + leadIn >= next.due) {
                 int count = next.pcm.length / SAMPLE_BYTES;
                 long late = now - next.due + (sent - observed) * 1_000_000_000L / RATE;
                 int trim = late > 60_000_000L ? (int)Math.min(count, late * RATE / 1_000_000_000L) : 0;

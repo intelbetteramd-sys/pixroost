@@ -4,6 +4,7 @@ import javax.sound.sampled.*;
 
 /** JVM-side endpoint. No microphone, mixer or sound-server connection in the worker. */
 interface AudioDevice extends AutoCloseable {
+    default void prepare() {}
     int availableFrames();
     long position();
     int capacity();

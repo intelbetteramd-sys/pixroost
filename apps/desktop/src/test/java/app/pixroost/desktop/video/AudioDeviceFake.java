@@ -13,6 +13,7 @@ final class AudioDeviceFake implements AudioDevice {
     final AtomicInteger closes = new AtomicInteger();
     volatile boolean connected = true;
     volatile boolean failWrite;
+    volatile long firstWrite;
 
     public int availableFrames() { return capacity(); }
     public long position() { return 0; }
@@ -21,6 +22,7 @@ final class AudioDeviceFake implements AudioDevice {
     public void start() {}
 
     public void write(byte[] pcm, int offset, int count) {
+        firstWrite = System.nanoTime();
         writeEntered.countDown();
         try {
             if (!allowWrite.await(10, TimeUnit.SECONDS))
