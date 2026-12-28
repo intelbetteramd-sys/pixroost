@@ -26,7 +26,10 @@ docker build --iidfile "$work/id" "$work/image"
 cid="$(docker create "$(cat "$work/id")")"
 trap 'docker rm "$cid" >/dev/null' EXIT
 docker cp "$cid:/usr/lib/x86_64-linux-gnu" "$work/libs"
-python3 -B tools/video/prepare.py --image "$image" --libs "$work/libs" --output apps/desktop/build/decoder-test
+encoders=("$RUNNER_TEMP"/fixture-tools/imageio_ffmpeg/binaries/ffmpeg-linux-*)
+test "${#encoders[@]}" -eq 1
+test -x "${encoders[0]}"
+python3 -B tools/video/prepare.py --ffmpeg "${encoders[0]}" --image "$image" --libs "$work/libs" --output apps/desktop/build/decoder-test
 # No relaxation of host namespace policy is permitted. Exercise the exact packaged JVM first.
 fixture="$PWD/apps/desktop/build/decoder-test"
 test -x "$fixture/engine/ld-linux-x86-64.so.2"

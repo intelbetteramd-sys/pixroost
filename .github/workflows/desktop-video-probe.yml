@@ -68,6 +68,10 @@ jobs:
           sudo apt-get install -y --no-install-recommends ffmpeg bubblewrap fakeroot xvfb xauth strace
           /usr/bin/bwrap --version
           /usr/bin/bwrap --unshare-all --new-session --cap-drop ALL --ro-bind /usr /usr --symlink usr/lib /lib --symlink usr/lib64 /lib64 -- /usr/bin/true
+      - name: Install pinned fixture encoder
+        shell: bash
+        run: |
+          python -m pip install --only-binary=:all: --no-deps --require-hashes --target "$RUNNER_TEMP/fixture-tools" -r tools/video/fixture-tools.txt
       - name: Build diagnostic image
         shell: bash
         run: ./gradlew -Ppixroost.verifyDecoderPackage=true :apps:desktop:createDistributable :apps:desktop:decoderJar
@@ -89,12 +93,7 @@ jobs:
           $zip = Join-Path $env:RUNNER_TEMP 'vlc-3.0.24-win64.zip'
           curl.exe -fsSL --retry 3 'https://downloads.videolan.org/videolan/vlc/3.0.24/win64/vlc-3.0.24-win64.zip' -o $zip
           if ($LASTEXITCODE) {throw 'VLC download failed'}
-          if (-not (Get-Command ffmpeg.exe -ErrorAction SilentlyContinue)) {
-              python -m pip install --only-binary=:all: --no-deps imageio-ffmpeg==0.6.0
-              $ffmpeg = python -c "import imageio_ffmpeg;print(imageio_ffmpeg.get_ffmpeg_exe())"
-          } else {
-              $ffmpeg = (Get-Command ffmpeg.exe).Source
-          }
+          $ffmpeg = (Get-ChildItem "$env:RUNNER_TEMP/fixture-tools/imageio_ffmpeg/binaries" -Filter 'ffmpeg-*.exe').FullName
           python -B tools/video/prepare.py --ffmpeg $ffmpeg --image $env:PIXROOST_PACKAGED_IMAGE --vlc-zip $zip --output apps/desktop/build/decoder-test
       - name: Exercise packaged worker with pinned folder videos
         env:
