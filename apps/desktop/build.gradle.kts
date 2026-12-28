@@ -1,4 +1,7 @@
 import org.jetbrains.compose.desktop.application.dsl.TargetFormat
+import org.jetbrains.compose.desktop.application.tasks.AbstractJLinkTask
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 
 plugins {
     alias(libs.plugins.pixroost.desktop.application)
@@ -37,5 +40,45 @@ compose.desktop {
             targetFormats(TargetFormat.Msi, TargetFormat.Dmg, TargetFormat.Deb)
             packageName = "Pixroost"
         }
+    }
+}
+
+tasks.named<Jar>("jar") {
+    exclude("app/pixroost/desktop/video/worker/**")
+}
+
+// A worker contains only JDK classes and the small FFM boundary. No app, database, or UI classpath.
+val decoderJar by tasks.registering(Jar::class) {
+    archiveFileName.set("pixroost-decoder.jar")
+    from(tasks.named<JavaCompile>("compileJava").flatMap { it.destinationDirectory }) {
+        include("app/pixroost/desktop/video/worker/**")
+    }
+    isPreserveFileTimestamps = false
+    isReproducibleFileOrder = true
+}
+
+// Exercise the exact packaged runtime in QA without shipping a new executable in ordinary builds.
+if (providers.gradleProperty("pixroost.verifyDecoderPackage").orNull == "true") {
+    dependencies { runtimeOnly(files(decoderJar)) }
+    tasks.withType<AbstractJLinkTask>().configureEach {
+        val launcher = if (System.getProperty("os.name").startsWith("Windows")) "java.exe" else "java"
+        val image = destinationDir
+        val command = javaHome.map { File(it, "bin/$launcher") }
+        inputs.file(command)
+        doLast {
+            val bin = image.get().asFile.toPath().resolve("bin")
+            Files.createDirectories(bin)
+            Files.copy(command.get().toPath(), bin.resolve(launcher), StandardCopyOption.COPY_ATTRIBUTES)
+        }
+    }
+}
+
+tasks.named<Test>("test") {
+    dependsOn(decoderJar)
+    inputs.file(decoderJar.flatMap { it.archiveFile })
+    systemProperty("pixroost.decoder.jar", decoderJar.get().archiveFile.get().asFile.absolutePath)
+    if (providers.gradleProperty("pixroost.videoFixture").isPresent) {
+        systemProperty("pixroost.videoFixture", providers.gradleProperty("pixroost.videoFixture").get())
+        outputs.upToDateWhen { false }
     }
 }

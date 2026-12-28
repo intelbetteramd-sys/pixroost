@@ -1,0 +1,217 @@
+package app.pixroost.desktop.video;
+
+import app.pixroost.desktop.video.mp4.Mp4Profile;
+import app.pixroost.sources.folder.data.FolderVideo;
+import java.io.IOException;
+import java.util.concurrent.*;
+import static app.pixroost.desktop.video.worker.VideoWire.*;
+
+/**
+ * Scoped to one FolderMediaSource.withVideo block. Commands never start sound without play().
+ * A playback interval owns a worker, two independent readers and a PCM line. Stop is irrevocable.
+ */
+public final class DesktopVideo implements AutoCloseable {
+    public enum State { PAUSED, STARTING, PLAYING, ENDED, FAILED, CLOSED }
+    public record Snapshot(State state, long positionMs, long durationMs, long frames) {}
+    public record Frame(int width, int height, int pitch, byte[] bgra) {}
+
+    private final FolderVideo source;
+    private final Mp4Profile profile;
+    private final DecoderFactory decoder;
+    private final AudioDevice.Factory audio;
+    private final ScheduledExecutorService checks = Executors.newSingleThreadScheduledExecutor(
+            Thread.ofPlatform().daemon().name("video-access").factory());
+    private Interval current;
+    private State state = State.PAUSED;
+    private long position;
+    private long frames;
+    private byte[] picture;
+
+    public static boolean available() { return DecoderInstallation.forDistribution().isPresent(); }
+
+    public static DesktopVideo open(FolderVideo source) throws IOException {
+        return new DesktopVideo(source, DecoderInstallation.forDistribution().orElseThrow(
+                () -> new UnsupportedOperationException("No approved decoder")), SoundLine::new);
+    }
+
+    DesktopVideo(FolderVideo source, DecoderFactory decoder, AudioDevice.Factory audio) throws IOException {
+        this.source = source;
+        this.decoder = decoder;
+        this.audio = audio;
+        profile = Mp4Profile.inspect(source);
+        checks.scheduleWithFixedDelay(this::checkAccess, 0, 250, TimeUnit.MILLISECONDS);
+    }
+
+    public synchronized Snapshot snapshot() {
+        return new Snapshot(state, position, profile.durationMs(), frames);
+    }
+
+    public synchronized Frame frame() {
+        return picture == null ? null : new Frame(profile.width(), profile.height(), pitch(), picture.clone());
+    }
+
+    private int pitch() { return (profile.width() * 4 + 31) & ~31; }
+
+    public synchronized void play() {
+        if (state == State.ENDED) position = 0;
+        if (state == State.PAUSED || state == State.ENDED) start();
+    }
+
+    private void start() {
+        current = new Interval(position);
+        state = State.STARTING;
+        Thread.ofPlatform().daemon().name("video-control").start(current);
+    }
+
+    public void pause() {
+        Interval old;
+        synchronized (this) {
+            if (current == null) return;
+            old = current;
+            current = null;
+            state = State.PAUSED;
+        }
+        old.stop();
+    }
+
+    /** Commit only the final position of a scrub gesture. Seek replaces all buffered data. */
+    public void seek(long ms) {
+        Interval old;
+        synchronized (this) {
+            if (terminal()) return;
+            old = current;
+            current = null;
+            picture = null;
+            position = Math.clamp(ms, 0, profile.durationMs() - 1);
+            state = State.PAUSED;
+        }
+        if (old != null) {
+            old.stop();
+            synchronized (this) {
+                if (state == State.PAUSED) start();
+            }
+        }
+    }
+
+    private boolean terminal() { return state == State.CLOSED || state == State.FAILED; }
+
+    private void checkAccess() {
+        try {
+            source.validate();
+            Interval interval;
+            synchronized (this) { interval = current; }
+            if (interval != null && interval.stalled()) terminate(interval, State.FAILED);
+        } catch (Exception failure) {
+            terminate(null, State.FAILED);
+        }
+    }
+
+    private void terminate(Interval expected, State result) {
+        Interval old;
+        synchronized (this) {
+            if (terminal() || (expected != null && current != expected)) return;
+            state = result;
+            old = current;
+            picture = null;
+            current = null;
+        }
+        checks.shutdownNow();
+        try { source.close(); }
+        finally { if (old != null) old.stop(); }
+    }
+
+    @Override public void close() { terminate(null, State.CLOSED); }
+
+    private final class Interval implements Runnable {
+        private final long offset;
+        private volatile boolean stopped;
+        private volatile DecoderProcess process;
+        private volatile PcmOutput pcm;
+        private final PlaybackProgress timer = new PlaybackProgress(System.nanoTime());
+        private volatile boolean receivedFrame;
+
+        Interval(long offset) { this.offset = offset; }
+
+        boolean stalled() {
+            return timer.stalled(System.nanoTime()) ||
+                    (pcm != null && pcm.stalled());
+        }
+
+        public void run() {
+            try {
+                if (stopped) return;
+                source.validate();
+                var launched = decoder.open(profile, source.getSize(), offset);
+                synchronized (this) {
+                    if (stopped) {
+                        launched.close();
+                        return;
+                    }
+                    process = launched;
+                }
+                var video = Thread.ofPlatform().daemon().name("video-frames").start(this::readFrames);
+                new DecoderChannel(source, launched).receive(this::progress, this::samples);
+                video.join(2000);
+                if (video.isAlive() || !receivedFrame) throw new IOException("Incomplete frame stream");
+                var output = pcm;
+                if (output != null) output.finish();
+                synchronized (DesktopVideo.this) {
+                    if (current != this) return;
+                    state = State.ENDED;
+                    position = profile.durationMs();
+                    current = null;
+                }
+            } catch (Exception | LinkageError error) {
+                terminate(this, State.FAILED);
+            } finally { stop(); }
+        }
+
+        private void progress(long ms) {
+            synchronized (DesktopVideo.this) {
+                if (current == this) {
+                    position = Math.clamp(ms, offset, profile.durationMs());
+                    timer.record(position, System.nanoTime());
+                }
+            }
+        }
+
+        private synchronized void samples(byte[] data, long due) throws IOException {
+            if (stopped) return;
+            if (!profile.audio()) throw new IOException("Unexpected audio");
+            if (pcm == null) pcm = new PcmOutput(audio, () -> terminate(this, State.FAILED));
+            pcm.enqueue(data, due);
+        }
+
+        private void readFrames() {
+            try {
+                var in = new java.io.DataInputStream(process.frames());
+                byte[] next = new byte[pitch() * profile.height()];
+                while (!stopped) {
+                    int first = in.read();
+                    if (first < 0) return;
+                    int header = first << 24 | in.readUnsignedByte() << 16 | in.readUnsignedShort();
+                    if (header != FRAME) throw new IOException("Invalid video stream");
+                    in.readFully(next);
+                    synchronized (DesktopVideo.this) {
+                        if (current != this) return;
+                        var previous = picture;
+                        picture = next;
+                        frames++;
+                        state = State.PLAYING;
+                        receivedFrame = true;
+                        next = previous == null ? new byte[next.length] : previous;
+                    }
+                }
+            } catch (Exception failure) { terminate(this, State.FAILED); }
+        }
+
+        void stop() {
+            synchronized (this) {
+                if (stopped) return;
+                stopped = true;
+            }
+            try { if (pcm != null) pcm.close(); }
+            finally { if (process != null) process.close(); }
+        }
+    }
+}

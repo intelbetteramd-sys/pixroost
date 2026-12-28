@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+# Disposable hosted runner. Extract the pinned distribution libraries for a native bwrap launch.
+set -euo pipefail
+test "${GITHUB_ACTIONS:-}" = true
+test "${RUNNER_OS:-}" = Linux
+work="$(mktemp -d "$RUNNER_TEMP/pixroost-deb.XXXXXXXX")"
+debs=(apps/desktop/build/compose/binaries/main/deb/*.deb)
+test "${#debs[@]}" -eq 1
+dpkg-deb --contents "${debs[0]}" > "$work/files"
+if grep -Ei '/(libvlc[^/]*|plugins\.dat|[^/]*_plugin\.so)( -> .*|$)' "$work/files"; then
+    echo 'Unexpected native VLC payload' >&2
+    exit 1
+fi
+package="$(dpkg-deb --field "${debs[0]}" Package)"
+sudo apt-get install --no-install-recommends -y "./${debs[0]}"
+launcher="$(dpkg-query -L "$package" | grep -E '^/opt/[^/]+/bin/[^/]+$' | head -1)"
+test -x "$launcher"
+image="$(dirname "$(dirname "$launcher")")/lib"
+test -x "$image/runtime/bin/java"
+# No mount of the checkout or the media source into a container. No container process runs.
+mkdir "$work/image"
+cp docs/tech/spikes/desktop-video/sync/{Dockerfile,restrict.py} "$work/image/"
+docker build --iidfile "$work/id" "$work/image"
+cid="$(docker create "$(cat "$work/id")")"
+trap 'docker rm "$cid" >/dev/null' EXIT
+docker cp "$cid:/usr/lib/x86_64-linux-gnu" "$work/libs"
+python3 -B tools/video/prepare.py --image "$image" --libs "$work/libs" --output apps/desktop/build/decoder-test
+# The normal app starts with the release allowlist empty, independent of the test dependency tree.
+xvfb-run -a bash -euc '
+    "$1" &
+    pid=$!
+    trap "kill $pid 2>/dev/null || true" EXIT
+    sleep 12
+    kill -0 "$pid"
+' check "$launcher"

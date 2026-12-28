@@ -4,6 +4,9 @@ on:
     paths:
       - 'docs/tech/spikes/desktop-video/sync/**'
       - '.github/workflows/desktop-video-probe.yml'
+      - 'tools/video/**'
+      - 'apps/desktop/build.gradle.kts'
+      - 'apps/desktop/src/**/desktop/video/**'
   workflow_dispatch:
 
 permissions:
@@ -34,3 +37,67 @@ jobs:
         run: |
           python3 -B docs/tech/spikes/desktop-video/sync/run.py --repeat 3
           python3 -B docs/tech/spikes/desktop-video/sync/run.py --full-hd
+
+  backend:
+    name: Decoder package (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
+        with:
+          distribution: temurin
+          java-version: 25
+      - uses: gradle/actions/setup-gradle@9c971963bec38e04b3d30dcc455b5382be2fdbfb # v6.3.0
+        with:
+          cache-provider: basic
+      - name: Install Linux test tools
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ffmpeg bubblewrap fakeroot xvfb xauth strace
+      - name: Build diagnostic image
+        shell: bash
+        run: ./gradlew -Ppixroost.verifyDecoderPackage=true :apps:desktop:createDistributable :apps:desktop:decoderJar
+      - name: Check Windows package
+        if: runner.os == 'Windows'
+        shell: powershell
+        env:
+          PIXROOST_RUNNER: ${{ runner.environment }}
+        run: ./tools/video/verify-msix.ps1
+      - name: Verify Linux package and prepare native sandbox
+        if: runner.os == 'Linux'
+        run: |
+          ./gradlew -Ppixroost.verifyDecoderPackage=true :apps:desktop:packageDeb
+          bash tools/video/verify-deb.sh
+      - name: Prepare Windows test fixtures
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $zip = Join-Path $env:RUNNER_TEMP 'vlc-3.0.24-win64.zip'
+          curl.exe -fsSL --retry 3 'https://downloads.videolan.org/videolan/vlc/3.0.24/win64/vlc-3.0.24-win64.zip' -o $zip
+          if ($LASTEXITCODE) {throw 'VLC download failed'}
+          if (-not (Get-Command ffmpeg.exe -ErrorAction SilentlyContinue)) {
+              python -m pip install --only-binary=:all: --no-deps imageio-ffmpeg==0.6.0
+              $ffmpeg = python -c "import imageio_ffmpeg;print(imageio_ffmpeg.get_ffmpeg_exe())"
+          } else {
+              $ffmpeg = (Get-Command ffmpeg.exe).Source
+          }
+          python -B tools/video/prepare.py --ffmpeg $ffmpeg --image $env:PIXROOST_PACKAGED_IMAGE --vlc-zip $zip --output apps/desktop/build/decoder-test
+      - name: Exercise packaged worker with pinned folder videos
+        shell: bash
+        run: |
+          ./gradlew -Ppixroost.verifyDecoderPackage=true "-Ppixroost.videoFixture=${GITHUB_WORKSPACE//\\//}/apps/desktop/build/decoder-test" :apps:desktop:test --tests '*video.*Test*'
+      - name: Report fixture test counts
+        if: always()
+        shell: bash
+        run: |
+          python -B tools/video/report.py
