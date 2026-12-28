@@ -14,6 +14,22 @@ import static org.junit.Assert.*;
 
 /** Supplemental process fault tests; VideoFixtureTest covers the Room and FolderVideo route. */
 public class WorkerLifecycleTest {
+    @Test public void observeSyntheticPlaybackOnDisposableRunner() throws Exception {
+        if (!enabled() || !"1".equals(System.getenv("PIXROOST_WORKER_AUDIT"))) return;
+        var installation = new DecoderInstallation(runtime(), jar(), libraries(),
+                RuntimeInventory.digest(libraries(), jar(), runtime()));
+        try (var audit = new PlaybackAudit(installation);
+             var clip = new Clip();
+             var video = new DesktopVideo(clip, audit, Device::new)) {
+            video.seek(10_000);
+            video.play();
+            await(() -> video.snapshot().state() == DesktopVideo.State.ENDED ||
+                    video.snapshot().state() == DesktopVideo.State.FAILED);
+            assertEquals(DesktopVideo.State.ENDED, video.snapshot().state());
+            assertTrue(video.snapshot().frames() > 0);
+        }
+    }
+
     @Test public void ordinaryBuildHasNoApprovedInstallations() {
         var source = new FolderVideoFake();
         assertFalse(DesktopVideo.available());

@@ -35,7 +35,7 @@ def modules(ext):
 
 def windows(root, archive):
     with archive.open("rb") as stream:
-        if hashlib.file_digest(stream, "sha256").hexdigest() != VLC_SHA256:
+        if hashlib.sha256(stream.read()).hexdigest() != VLC_SHA256:
             raise ValueError("Unexpected VLC archive")
         stream.seek(0)
         with zipfile.ZipFile(stream) as z:

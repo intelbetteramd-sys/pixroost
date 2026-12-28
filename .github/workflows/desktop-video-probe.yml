@@ -43,7 +43,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, windows-2025]
+        # 24.04 hosted images can reject bubblewrap network namespace setup before the JVM starts.
+        # Leave host security policy intact. The separate timing job still uses 24.04.
+        os: [ubuntu-22.04, windows-2025]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 40
     permissions:
@@ -95,6 +97,9 @@ jobs:
           }
           python -B tools/video/prepare.py --ffmpeg $ffmpeg --image $env:PIXROOST_PACKAGED_IMAGE --vlc-zip $zip --output apps/desktop/build/decoder-test
       - name: Exercise packaged worker with pinned folder videos
+        env:
+          PIXROOST_RUNNER: ${{ runner.environment }}
+          PIXROOST_WORKER_AUDIT: '1'
         shell: bash
         run: |
           ./gradlew -Ppixroost.verifyDecoderPackage=true "-Ppixroost.videoFixture=${GITHUB_WORKSPACE//\\//}/apps/desktop/build/decoder-test" :apps:desktop:test --tests '*video.*Test*'
