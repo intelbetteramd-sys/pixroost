@@ -276,6 +276,39 @@ public class WorkerLifecycleTest {
         }
     }
 
+    @Test public void interruptingReplayAllowsANewSilentOpeningFrame() throws Exception {
+        if (!enabled()) return;
+        var actual = factory();
+        var replay = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        var openings = new AtomicInteger();
+        try (var source = new Clip(); var session = new DesktopVideo(source, (profile, size, offset) -> {
+            if (offset == 0 && replay.getCount() != 0) {
+                replay.countDown();
+                waitUntilReleased(release);
+                throw new IOException("Replay cancelled before the first frame");
+            }
+            return actual.open(profile, size, offset);
+        }, () -> {
+            openings.incrementAndGet();
+            return new Device();
+        })) {
+            session.seek(14_000);
+            session.play();
+            await(() -> session.snapshot().state() == DesktopVideo.State.ENDED);
+            assertNotNull(session.frame());
+            session.play();
+            assertTrue(replay.await(10, TimeUnit.SECONDS));
+            session.pause();
+            assertNull(session.frame());
+            session.preview();
+            await(() -> session.snapshot().state() == DesktopVideo.State.PAUSED);
+            assertEquals(0, session.snapshot().positionMs());
+            assertNotNull(session.frame());
+            assertEquals(2, openings.get());
+        } finally { release.countDown(); }
+    }
+
     @Test public void inconclusiveCheckOnPauseRevokesAnAlreadyDisplayedFrame() throws Exception {
         if (!enabled()) return;
         var hold = new AtomicBoolean();

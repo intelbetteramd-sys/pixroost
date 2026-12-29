@@ -71,7 +71,10 @@ public final class DesktopVideo implements AutoCloseable {
     private int pitch() { return (profile.width() * 4 + 31) & ~31; }
 
     public synchronized void play() {
-        if (state == State.ENDED) position = 0;
+        if (state == State.ENDED) {
+            position = 0;
+            picture = null;
+        }
         if (state == State.PAUSED || state == State.ENDED) start(false);
     }
 
