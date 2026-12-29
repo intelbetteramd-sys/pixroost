@@ -13,7 +13,7 @@ final class InstalledVideo {
     static final String MARKER = "META-INF/pixroost-video-check.sha256";
     static final boolean WINDOWS = java.io.File.separatorChar == '\\';
     static final Path HOME = WINDOWS ? Path.of("C:\\Program Files\\Pixroost Video Check")
-            : Path.of("/opt/pixroost-video-check");
+            : Path.of("/usr/lib/pixroost-video-check");
     static final Path IMAGE = WINDOWS ? HOME : HOME.resolve("lib");
     static final Path LAUNCHER = HOME.resolve(WINDOWS ? "Pixroost.exe" : "bin/Pixroost");
     private static final Path RUNTIME = IMAGE.resolve("runtime");

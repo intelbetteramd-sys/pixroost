@@ -159,8 +159,8 @@ Docker с доступом к Debian и dpkg-deb. На целевой машин
 ```sh
 python3 -B tools/video/linux-kit.py build --image image --expected inventory.json --output local-check
 sudo apt install --reinstall ./local-check/pixroost-video-check.deb
-cmp inventory.json /opt/pixroost-video-check/legal/inventory.json
-/opt/pixroost-video-check/bin/Pixroost
+cmp inventory.json /usr/lib/pixroost-video-check/legal/inventory.json
+/usr/lib/pixroost-video-check/bin/Pixroost
 ```
 
 У тестовых DEB одинаковая версия. При обновлении закрыть приложение и обязательно указать

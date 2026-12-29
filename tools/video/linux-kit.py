@@ -74,7 +74,7 @@ def build(source, output, expected, *, inventory_only=False):
     reference = load(expected) if expected else None
     output.mkdir()
     root = output.resolve() / "root"
-    image = root / "opt" / PACKAGE
+    image = root / "usr/lib" / PACKAGE
     shutil.copytree(source, image, symlinks=True)
     for path in image.rglob("*"):
         if path.is_symlink() and (path.readlink().is_absolute() or not path.resolve(strict=True).is_relative_to(image)):
@@ -90,6 +90,15 @@ def build(source, output, expected, *, inventory_only=False):
     actual = load(inventory)
     if actual != reference:
         raise SystemExit("Inventory differs from CI. Package refused.")
+    desktop = root / "usr/share/applications/pixroost-video-check.desktop"
+    desktop.parent.mkdir(parents=True)
+    desktop.write_text("""[Desktop Entry]
+Type=Application
+Name=Pixroost Video Check
+Exec=/usr/lib/pixroost-video-check/bin/Pixroost
+Terminal=false
+Categories=Graphics;Photography;
+""", encoding="utf-8")
     # Do not preserve a builder's group-writable cache permissions in an administrative installation.
     for path in [root, *root.rglob("*")]:
         if not path.is_symlink():

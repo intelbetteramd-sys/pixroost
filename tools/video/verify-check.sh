@@ -21,7 +21,7 @@ if find image -type f \( -name 'libvlc*' -o -name '*_plugin.so' -o -name 'plugin
 tar -czf "$RUNNER_TEMP/pixroost-video-check-linux-amd64.tar.gz" image tools docs inventory.json LICENSE NOTICE
 # Exercise the exact rebuild instructions and compare the inventory before installation.
 python3 -B tools/video/linux-kit.py build --image image --expected inventory.json --output "$work/checked"
-root=/opt/pixroost-video-check
+root=/usr/lib/pixroost-video-check
 test ! -e "$root"
 sudo apt-get install -y --no-install-recommends "$work/checked/pixroost-video-check.deb"
 check() {
@@ -30,8 +30,8 @@ check() {
     echo "Installed launcher check: $status (expected $2)"
     test "$status" = "$2"
 }
-check "$work/checked/root/opt/pixroost-video-check" 3
-stat -c '%n %u %a' /opt /usr /usr/bin /usr/bin/bwrap "$root" "$root/lib/runtime"
+check "$work/checked/root/usr/lib/pixroost-video-check" 3
+stat -c '%n %u %a' /usr/lib /usr /usr/bin /usr/bin/bwrap "$root" "$root/lib/runtime"
 cmp inventory.json "$root/legal/inventory.json"
 check "$root" 0
 # Two disposable sentinels. First change the inventory, then test an untrusted file owner
