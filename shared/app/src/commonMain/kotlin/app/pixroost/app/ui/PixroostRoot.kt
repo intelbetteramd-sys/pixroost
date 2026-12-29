@@ -19,6 +19,7 @@ fun PixroostRoot(
     feedActions: (@Composable () -> Unit)? = null,
     feedEscape: (() -> Boolean)? = null,
     feedImmersive: Boolean = false,
+    paneFocus: PaneFocus? = null,
 ) {
     PixroostApp(
         sections = koinInject<AppSections>(),
@@ -26,6 +27,7 @@ fun PixroostRoot(
         modifier = modifier,
         onEscape = { destination -> destination == AppDestination.Feed && feedEscape?.invoke() == true },
         immersiveFeed = feedImmersive,
+        paneFocus = paneFocus,
         appBarActions = { destination ->
             if (destination == AppDestination.Feed) feedActions?.invoke()
         },

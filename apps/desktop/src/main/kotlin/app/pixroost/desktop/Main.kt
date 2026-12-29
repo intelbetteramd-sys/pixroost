@@ -4,6 +4,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
+import androidx.compose.ui.window.rememberWindowState
 import app.pixroost.app.di.startPixroostKoin
 import app.pixroost.app.navigation.AppPlatform
 import app.pixroost.app.ui.PixroostRoot
@@ -32,24 +33,31 @@ fun main(args: Array<String>) {
     ownership.getOrNull().use { instance ->
         startPixroostKoin(AppPlatform.Desktop)
         val storage = instance?.let {
-            appCatching({ StorageError() }) { DesktopLibraryRuntime.open(desktopLibraryDirectory(it.profile)) }
+            appCatching({ StorageError() }) {
+                val directory = desktopLibraryDirectory(it.profile)
+                val runtime = DesktopLibraryRuntime.open(directory)
+                if (runtime == null) showProfileInUse(it, directory)
+                runtime
+            }
         }
-        if (storage is AppResult.Success && storage.value == null) {
-            showProfileInUse(requireNotNull(instance))
-            return
-        }
+        if (storage is AppResult.Success && storage.value == null) return
 
         // Compose returns first, then the runtime drains Room and releases the profile before the mutex.
         storage?.getOrNull().use { runtime ->
             application(exitProcessOnExit = false) {
-                DisposableEffect(instance) {
-                    val listener = instance?.listenForQuit(::exitApplication)
-                    onDispose { listener?.close() }
-                }
                 if (runtime != null) {
-                    DesktopLibraryWindow(runtime, onClose = ::exitApplication)
+                    DesktopLibraryWindow(runtime, requireNotNull(instance), onExit = ::exitApplication)
                 } else {
-                    Window(onCloseRequest = ::exitApplication, title = AppInfo.NAME) {
+                    val state = rememberWindowState()
+                    val quit = ::exitApplication
+                    Window(onCloseRequest = quit, title = AppInfo.NAME, state = state) {
+                        DisposableEffect(instance, window) {
+                            val listener = instance?.listenForQuit(quit) {
+                                state.isMinimized = false
+                                window.toFront()
+                            }
+                            onDispose { listener?.close() }
+                        }
                         PixroostRoot(feedContent = {
                             Text(ResourceBundle.getBundle("library").getString("storage_error"))
                         })
@@ -58,4 +66,6 @@ fun main(args: Array<String>) {
             }
         }
     }
+    // A failed XEmbed registration can leave an AWT peer alive. Exit only after both owners have closed.
+    exitProcess(0)
 }

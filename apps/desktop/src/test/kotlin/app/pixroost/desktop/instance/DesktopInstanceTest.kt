@@ -4,7 +4,9 @@ import java.io.File
 import java.io.IOException
 import java.util.UUID
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
+import javax.swing.SwingUtilities
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -26,6 +28,26 @@ class DesktopInstanceTest {
     }
 
     @Test
+    fun `second launch reaches onShow on the EDT and leaves the listener active`() {
+        if (File.separatorChar != '\\') return
+        val name = "PixroostTest-${UUID.randomUUID()}"
+        requireNotNull(DesktopInstance.tryAcquire(name)).use { owner ->
+            val calls = LinkedBlockingQueue<String>()
+            assertNull(DesktopInstance.tryAcquire(name))
+            owner.listenForQuit(
+                onQuit = { calls.add("quit") },
+                onShow = { calls.add(if (SwingUtilities.isEventDispatchThread()) "show" else "wrong thread") },
+            ).use {
+                assertEquals("show", calls.poll(5, TimeUnit.SECONDS))
+                assertNull(DesktopInstance.tryAcquire(name))
+                assertEquals("show", calls.poll(5, TimeUnit.SECONDS))
+                assertEquals(0, DesktopInstance.quitExitCode(arrayOf("--quit")) { name })
+                assertEquals("quit", calls.poll(5, TimeUnit.SECONDS))
+            }
+        }
+    }
+
+    @Test
     fun `quit during startup is delivered when the application starts listening`() {
         if (File.separatorChar != '\\') return
         val name = "PixroostTest-${UUID.randomUUID()}"
@@ -33,7 +55,7 @@ class DesktopInstanceTest {
         owner.use {
             assertEquals(0, DesktopInstance.quitExitCode(arrayOf("--quit")) { name })
             val received = CountDownLatch(1)
-            it.listenForQuit(received::countDown).use {
+            it.listenForQuit { received.countDown() }.use {
                 assertTrue(received.await(5, TimeUnit.SECONDS))
             }
             assertNull(DesktopInstance.tryAcquire(name))

@@ -26,16 +26,45 @@ public class WindowsInstanceTest {
             assertBusy(name);
             assertFalse(WindowsInstance.requestQuit(uniqueName()));
             assertTrue(WindowsInstance.requestQuit(name));
-            probe.expect("received");
-            assertFalse(other.awaitQuit(100));
+            probe.expectSignal(WindowsInstance.Signal.QUIT);
+            assertEquals(WindowsInstance.Signal.NONE, other.awaitSignal(100));
             assertBusy(name);
+            probe.expectSignal(WindowsInstance.Signal.QUIT);
 
-            probe.process.getOutputStream().write(1);
-            probe.process.getOutputStream().flush();
+            probe.send('c');
             probe.expect("closed");
             assertFreshOwner(name);
             assertTrue(probe.process.isAlive());
         }
+    }
+
+    @Test public void secondLaunchShowsOnlyTheMatchingOwnerAndResetsBetweenLaunches() throws Exception {
+        var name = uniqueName();
+        try (var probe = new Probe(name); var other = WindowsInstance.tryAcquire(uniqueName())) {
+            probe.expect("ready");
+            assertBusy(name);
+            assertBusy(name);
+            probe.expectSignal(WindowsInstance.Signal.SHOW);
+            probe.expectSignal(WindowsInstance.Signal.NONE);
+            assertEquals(WindowsInstance.Signal.NONE, other.awaitSignal(0));
+            assertBusy(name);
+            probe.expectSignal(WindowsInstance.Signal.SHOW);
+            probe.expectSignal(WindowsInstance.Signal.NONE);
+            probe.send('w');
+            assertTrue(WindowsInstance.requestQuit(name));
+            probe.expect("QUIT");
+        }
+    }
+
+    @Test public void incompatibleShowNameReleasesBothQuitAndMutex() throws Exception {
+        var name = uniqueName();
+        try (var collision = WindowsInstance.tryAcquire(name + ".Show")) {
+            assertNotNull(collision);
+            assertThrows(IOException.class, () -> WindowsInstance.tryAcquire(name));
+            assertFalse(WindowsInstance.requestQuit(name));
+            assertEquals(WindowsInstance.Signal.NONE, collision.awaitSignal(0));
+        }
+        assertFreshOwner(name);
     }
 
     @Test public void incompatibleEventNameIsAnErrorAndReleasesTheMutex() throws Exception {
@@ -45,7 +74,7 @@ public class WindowsInstanceTest {
             assertNotNull(collision);
             assertThrows(IOException.class, () -> WindowsInstance.tryAcquire(name));
             assertFalse(WindowsInstance.requestQuit(name));
-            assertFalse(collision.awaitQuit(0));
+            assertEquals(WindowsInstance.Signal.NONE, collision.awaitSignal(0));
         }
         assertFreshOwner(name);
     }
@@ -56,7 +85,7 @@ public class WindowsInstanceTest {
             assertNotNull(owner);
             assertNotNull(sender);
             assertTrue(WindowsInstance.requestQuit(name));
-            assertTrue(owner.awaitQuit(0));
+            assertEquals(WindowsInstance.Signal.QUIT, owner.awaitSignal(0));
             owner.close();
             assertBusy(name);
         }
@@ -83,7 +112,7 @@ public class WindowsInstanceTest {
         assertFalse(WindowsInstance.requestQuit(name));
         try (var owner = WindowsInstance.tryAcquire(name)) {
             assertNotNull(owner);
-            assertFalse(owner.awaitQuit(100));
+            assertEquals(WindowsInstance.Signal.NONE, owner.awaitSignal(100));
         }
     }
 
@@ -104,6 +133,16 @@ public class WindowsInstanceTest {
 
         private static Path classes(Class<?> type) throws Exception {
             return Path.of(type.getProtectionDomain().getCodeSource().getLocation().toURI());
+        }
+
+        void send(int command) throws IOException {
+            process.getOutputStream().write(command);
+            process.getOutputStream().flush();
+        }
+
+        void expectSignal(WindowsInstance.Signal signal) throws Exception {
+            send('p');
+            expect(signal.name());
         }
 
         void expect(String state) throws Exception {

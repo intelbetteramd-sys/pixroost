@@ -140,10 +140,7 @@ class AndroidLibraryStorageTest {
         shadowOf(application).grantPermissions(*GalleryPermissions.requested())
         val first = screen()
         val state = assertNotNull(first.model.runtime).connections.state
-        execute(
-            "CREATE TRIGGER reject_source BEFORE INSERT ON source " +
-                "BEGIN SELECT RAISE(ABORT, 'registration failed'); END",
-        )
+        preventSourceRegistration()
         first.model.connect()
         state.first { it.error != null }
         assertEquals(0, state.value.connectedSources)
@@ -166,12 +163,14 @@ class AndroidLibraryStorageTest {
         val first = Fixture()
         try {
             val model = first.screen().model
+            // The refresh worker may already be running. Never let it finish the INSERT before process loss.
+            first.preventSourceRegistration()
             val flow = GalleryFirstRun(prefs, model::onPermissionResult)
             flow.refresh(true, null, false)
             assertNull(flow.step)
             assertTrue(prefs.getBoolean(pending, false))
         } finally {
-            // Deliberately discard the first database to model a kill before the INSERT.
+            // Discard the first database and its trigger, retaining the pending preference.
             first.close()
         }
         permissions.denyPermissions(*GalleryPermissions.requested())
@@ -218,6 +217,11 @@ class AndroidLibraryStorageTest {
             pixroostDatabaseBuilder(application).applyPixroostDefaults(DefaultDispatcherProvider)
                 .setDriver(AndroidSQLiteDriver()).build().also { database = it }
         }
+
+        suspend fun preventSourceRegistration() = execute(
+            "CREATE TRIGGER reject_source BEFORE INSERT ON source " +
+                "BEGIN SELECT RAISE(ABORT, 'registration failed'); END",
+        )
 
         suspend fun execute(sql: String) {
             database.useWriterConnection { writer -> writer.usePrepared(sql) { it.step() } }
