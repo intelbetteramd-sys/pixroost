@@ -29,6 +29,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -179,7 +180,11 @@ class AndroidLibraryStorageTest {
             assertNull(GalleryFirstRun(prefs, restored::onPermissionResult).step)
             val state = assertNotNull(restored.runtime).connections.state
             restored.onResume()
-            assertEquals(0, state.value.connectedSources)
+            // Give the worker time to consume the pending request while access is still denied.
+            val unexpected = withTimeoutOrNull(AndroidLibraryConstants.REFRESH_DEBOUNCE_MILLIS * 3) {
+                state.first { it.connectedSources > 0 }
+            }
+            assertNull(unexpected)
             assertTrue(prefs.getBoolean(pending, false))
             permissions.grantPermissions(*GalleryPermissions.requested())
             restored.onResume()

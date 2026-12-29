@@ -12,11 +12,11 @@ import app.pixroost.designsystem.theme.PixroostSpacing
 import app.pixroost.designsystem.theme.PixroostTokens
 
 @Composable
-internal fun FirstRunHint(text: String) {
+internal fun FirstRunHint(text: String, modifier: Modifier = Modifier) {
     val colors = PixroostTokens.colors
     val shape = PixroostTokens.shapes.plate
     Box(
-        Modifier.fillMaxWidth().background(colors.surface, shape)
+        modifier.fillMaxWidth().background(colors.surface, shape)
             .border(1.dp, colors.line, shape)
             .padding(horizontal = PixroostSpacing.space16, vertical = PixroostSpacing.space12),
     ) {

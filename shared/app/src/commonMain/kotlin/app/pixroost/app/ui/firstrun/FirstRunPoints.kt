@@ -25,9 +25,11 @@ import org.jetbrains.compose.resources.stringResource
 
 @Composable
 internal fun FirstRunPoints(step: FirstRunStep, canSelect: Boolean, permissionGroup: GalleryPermissionGroup) {
-    val gap = if (step == FirstRunStep.Welcome) PixroostSpacing.space16 else PixroostSpacing.space12
+    val welcome = step == FirstRunStep.Welcome
+    val gap = if (welcome) PixroostSpacing.space16 else PixroostSpacing.space12
+    val top = if (welcome) PixroostSpacing.space24 else PixroostSpacing.space16
     Column(
-        modifier = Modifier.padding(top = if (step == FirstRunStep.Welcome) PixroostSpacing.space24 else gap),
+        modifier = Modifier.padding(top = top),
         verticalArrangement = Arrangement.spacedBy(gap),
     ) {
         when (step) {
@@ -63,7 +65,10 @@ internal fun FirstRunPoints(step: FirstRunStep, canSelect: Boolean, permissionGr
                         icon = FirstRunConstants.INFO,
                     )
                 }
-                FirstRunHint(stringResource(Res.string.first_run_change))
+                FirstRunHint(
+                    stringResource(Res.string.first_run_change),
+                    Modifier.padding(top = PixroostSpacing.space4),
+                )
             }
 
             FirstRunStep.Denied -> FirstRunHint(stringResource(Res.string.first_run_change))

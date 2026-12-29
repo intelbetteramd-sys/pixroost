@@ -1,18 +1,23 @@
 package app.pixroost.app.ui.firstrun
 
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.pressKey
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 /** Compose evidence only: Android permission dialogs, insets and process death need device checks. */
 @OptIn(ExperimentalTestApi::class)
@@ -100,6 +105,21 @@ class FirstRunScreenTest {
                 }
                 assertEquals(emptyList(), actions, "Busy $step dispatched an action")
                 FirstRunTestHost.capture(this, case, "${step.name}-busy")
+            }
+        }
+    }
+
+    @Test
+    fun focusRingFitsAfterKeyboardNavigationInLandscape() {
+        val case = FirstRunTestCase(width = 800, height = 320, language = "en")
+        FirstRunTestHost.run(case, FirstRunStep.Access) {
+            for (tag in listOf(FirstRunTestConstants.PRIMARY, FirstRunTestConstants.SECONDARY)) {
+                onNodeWithTag(FirstRunTestConstants.ROOT).performKeyInput { pressKey(Key.Tab) }
+                waitForIdle()
+                val focused = onNodeWithTag(tag).assertIsFocused().fetchSemanticsNode()
+                val bottom = focused.positionInRoot.y + focused.size.height
+                assertTrue(focused.positionInRoot.y >= 5f && bottom <= case.height - 5f, "$tag: $bottom")
+                FirstRunTestHost.capture(this, case, "focus-$tag")
             }
         }
     }
