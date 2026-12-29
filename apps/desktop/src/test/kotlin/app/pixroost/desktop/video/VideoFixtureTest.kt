@@ -6,6 +6,7 @@ import app.pixroost.desktop.library.DesktopLibrarySourcesFixture
 import app.pixroost.desktop.video.DesktopVideo.State
 import app.pixroost.desktop.video.mp4.Mp4Profile
 import app.pixroost.feature.library.ui.model.LibraryVideoFailure
+import com.sun.management.ThreadMXBean
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -19,6 +20,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.datetime.TimeZone
+import java.lang.management.ManagementFactory
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.concurrent.CountDownLatch
@@ -99,7 +101,7 @@ class VideoFixtureTest {
                         video.seek(6000L)
                         video.state.first { !it.loading && it.positionMs == 6000L }
                         val pixel = IntArray(1)
-                        assertNotNull(video.frame.value).readPixels(pixel, width = 1, height = 1)
+                        assertNotNull(video.frame.value).withFrame { it.readPixels(pixel, width = 1, height = 1) }
                         assertTrue(pixel.single() and 255 > 200, "The scene after the repeated black frames is white")
                     }
                 } finally {
@@ -112,7 +114,7 @@ class VideoFixtureTest {
 
     private fun assertBlack(video: DesktopVideoController) {
         val pixel = IntArray(1)
-        assertNotNull(video.frame.value).readPixels(pixel, width = 1, height = 1)
+        assertNotNull(video.frame.value).withFrame { it.readPixels(pixel, width = 1, height = 1) }
         assertTrue(pixel.single() and 255 < 32, "A paused seek must not skip the black scene")
     }
 
@@ -226,6 +228,7 @@ class VideoFixtureTest {
                     playing(session, 350)
                     assertEquals(if (name == "hd.mp4") 1920 else 640, assertNotNull(session.frame()).width())
                     session.pause()
+                    if (name == "hd.mp4") verifyFrameAllocations(session)
                     val paused = session.snapshot()
                     val count = bytes.get()
                     delay(200)
@@ -247,6 +250,22 @@ class VideoFixtureTest {
                 }
                 assertIs<AppResult.Success<*>>(result)
             }
+        }
+    }
+
+    private fun verifyFrameAllocations(session: DesktopVideo) {
+        val counter = ManagementFactory.getPlatformMXBean(ThreadMXBean::class.java)
+        if (!counter.isThreadAllocatedMemoryEnabled) return
+        val buffer = VideoFrameBuffer()
+        VideoSurface(checkNotNull(buffer.capture(session))).use { surface ->
+            // Isolate upload cost from decoding and scheduling by resubmitting the paused HD frame.
+            repeat(3) { surface.present(checkNotNull(buffer.capture(session))) }
+            val before = counter.currentThreadAllocatedBytes
+            repeat(12) { surface.present(checkNotNull(buffer.capture(session))) }
+            val allocated = counter.currentThreadAllocatedBytes - before
+            println("Video metrics 12 HD uploads: $allocated JVM bytes")
+            val fullFrame = 1920L * 1080 * Int.SIZE_BYTES
+            assertTrue(allocated in 0 until fullFrame, "A full-frame array was allocated during steady playback")
         }
     }
 

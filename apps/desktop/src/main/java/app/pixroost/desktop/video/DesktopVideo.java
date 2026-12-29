@@ -66,8 +66,17 @@ public final class DesktopVideo implements AutoCloseable {
         return new Snapshot(state, position, profile.durationMs(), frames);
     }
 
-    public synchronized Frame frame() {
-        return picture == null ? null : new Frame(profile.width(), profile.height(), pitch(), picture.clone());
+    public Frame frame() { return copyFrame(null); }
+
+    /** Caller owns the scratch copy. Never lend the buffers that the decoder thread cycles through. */
+    synchronized Frame copyFrame(Frame scratch) {
+        if (picture == null) return null;
+        if (scratch == null || scratch.width != profile.width() || scratch.height != profile.height()
+                || scratch.pitch != pitch() || scratch.bgra.length != picture.length) {
+            return new Frame(profile.width(), profile.height(), pitch(), picture.clone());
+        }
+        System.arraycopy(picture, 0, scratch.bgra, 0, picture.length);
+        return scratch;
     }
 
     private int pitch() { return (profile.width() * 4 + 31) & ~31; }

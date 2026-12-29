@@ -52,7 +52,7 @@ internal fun DesktopVideoRoute(
             val frame by video.frame.collectAsState()
             frame?.let {
                 Image(
-                    it,
+                    painter = it,
                     contentDescription = state.fileName,
                     modifier = modifier.testTag("desktop-video-frame"),
                     contentScale = ContentScale.Fit,
