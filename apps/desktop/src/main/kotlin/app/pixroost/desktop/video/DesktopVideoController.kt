@@ -121,7 +121,10 @@ internal class DesktopVideoController(scope: CoroutineScope, private val source:
             if (selected.value !== request) return false
             request.take()
         }
-        if (play == false) session.pause()
+        if (play == false) {
+            session.pause()
+            if (seek == null) session.preview()
+        }
         if (seek != null) {
             session.seek(seek)
             if (play != true) session.preview()

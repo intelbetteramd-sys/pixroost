@@ -21,6 +21,9 @@ import kotlinx.coroutines.withTimeout
 import kotlinx.datetime.TimeZone
 import java.nio.file.Files
 import java.nio.file.Path
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -44,11 +47,73 @@ class VideoFixtureTest {
         val inventory = RuntimeInventory.digest(libraries, jar, runtime)
         println("Pinned synthetic runtime on " + (if (windows) "Windows" else "Linux") + " " + inventory)
         val installation = DecoderInstallation(runtime, jar, libraries, inventory)
+        pauseDuringSeek(root, installation)
         previewAndReplay(root, installation)
         disableDuringUse(root, installation)
         for (name in listOf("clip.mp4", "silent.mp4", "hd.mp4")) {
             exercise(root, name, installation)
         }
+    }
+
+    private suspend fun pauseDuringSeek(root: Path, factory: DecoderFactory) {
+        DesktopLibrarySourcesFixture().use { fixture ->
+            Files.copy(root.resolve("repeated.mp4"), fixture.root.resolve("test.mp4"))
+            fixture.withSession {
+                folders.connect(fixture.root)
+                refresh()
+                val item = connections.repository.getPage(10, timeZone = TimeZone.UTC).groups.single().items.single()
+                val owner = SupervisorJob()
+                val seeking = CompletableDeferred<Unit>()
+                val delayFirstSeek = AtomicBoolean(true)
+                val release = CountDownLatch(1)
+                val decoder = DecoderFactory { profile, size, offset ->
+                    if (offset == 5000L && delayFirstSeek.compareAndSet(true, false)) {
+                        seeking.complete(Unit)
+                        check(release.await(10, TimeUnit.SECONDS))
+                    }
+                    factory.open(profile, size, offset)
+                }
+                val source = DesktopVideoSource(connections) { input ->
+                    DesktopVideo(input, decoder) { error("Silent clip requested audio") }
+                }
+                val video = DesktopVideoController(CoroutineScope(owner + Dispatchers.IO), source)
+                try {
+                    withTimeout(45_000) {
+                        video.open(item)
+                        video.state.first { it.aspectRatio != null }
+                        assertBlack(video)
+                        video.toggle()
+                        video.state.first { it.playing }
+                        video.seek(5000L)
+                        seeking.await()
+                        video.state.first { it.loading && it.positionMs == 5000L }
+                        video.pause()
+                        video.state.first { !it.loading }
+                        assertFalse(video.state.value.playing)
+                        assertEquals(5000L, video.state.value.positionMs)
+                        assertBlack(video)
+                        video.toggle()
+                        video.state.first { it.playing && it.positionMs in 5600L..7500L }
+                        video.pause()
+                        video.state.first { !it.playing }
+                        video.seek(6000L)
+                        video.state.first { !it.loading && it.positionMs == 6000L }
+                        val pixel = IntArray(1)
+                        assertNotNull(video.frame.value).readPixels(pixel, width = 1, height = 1)
+                        assertTrue(pixel.single() and 255 > 200, "The scene after the repeated black frames is white")
+                    }
+                } finally {
+                    release.countDown()
+                    owner.cancelAndJoin()
+                }
+            }
+        }
+    }
+
+    private fun assertBlack(video: DesktopVideoController) {
+        val pixel = IntArray(1)
+        assertNotNull(video.frame.value).readPixels(pixel, width = 1, height = 1)
+        assertTrue(pixel.single() and 255 < 32, "A paused seek must not skip the black scene")
     }
 
     private suspend fun previewAndReplay(root: Path, factory: DecoderFactory) {
@@ -193,6 +258,8 @@ class VideoFixtureTest {
             return assertNotNull(session.frame())
         }
         val first = preview()
+        session.seek(5000)
+        assertFalse(preview().bgra().contentEquals(first.bgra()), "Five second seek returned the opening frame")
         session.seek(8640)
         val marker = preview()
         val row = marker.height() / 2 * marker.pitch()

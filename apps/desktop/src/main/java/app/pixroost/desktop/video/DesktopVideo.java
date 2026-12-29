@@ -34,7 +34,6 @@ public final class DesktopVideo implements AutoCloseable {
     private long frames;
     private byte[] picture;
     private boolean accessLost;
-    private long openingFrame = -1;
 
     synchronized boolean accessLost() { return accessLost; }
 
@@ -200,8 +199,6 @@ public final class DesktopVideo implements AutoCloseable {
         private volatile PcmOutput pcm;
         private final PlaybackProgress timer = new PlaybackProgress(nanos.getAsLong());
         private volatile boolean receivedFrame;
-        private long firstDelivery;
-        private long firstVisible;
 
         Interval(long offset, boolean preview) {
             this.offset = offset;
@@ -261,7 +258,7 @@ public final class DesktopVideo implements AutoCloseable {
 
         private void progress(long ms) {
             synchronized (DesktopVideo.this) {
-                if (current == this && !preview && !useDisplayClock()) {
+                if (current == this && !preview) {
                     position = Math.clamp(ms, offset, profile.durationMs());
                     timer.record(position, nanos.getAsLong());
                 }
@@ -274,49 +271,18 @@ public final class DesktopVideo implements AutoCloseable {
             pcm.enqueue(data, due);
         }
 
-        // VLC 3 may display the initial picture repeatedly during a nonzero start-time seek.
-        // Compare only to the zero-position preview. This is a visual hint, never a trust check.
-        private boolean preroll(byte[] bytes, long now) {
-            if (receivedFrame || (offset == 0 && !preview)) return false;
-            var checksum = new java.util.zip.CRC32C();
-            checksum.update(bytes);
-            if (offset == 0) {
-                openingFrame = checksum.getValue();
-                return false;
-            }
-            if (openingFrame != checksum.getValue()) return false;
-            if (firstDelivery == 0) firstDelivery = now;
-            // Do not wait indefinitely on a static scene.
-            return now - firstDelivery < TimeUnit.MILLISECONDS.toNanos(1500);
-        }
-
-        private boolean useDisplayClock() {
-            return !profile.audio() && offset > 0 && openingFrame != -1;
-        }
-
         private void readFrames() {
             try {
                 var in = new java.io.DataInputStream(process.frames());
                 byte[] next = new byte[pitch() * profile.height()];
                 while (!stopped) {
                     int first = in.read();
-                    if (first < 0) {
-                        if (receivedFrame || firstDelivery == 0 || stopped) return;
-                        // A static scene can reach EOF before the bounded wait expires.
-                    } else {
-                        int header = first << 24 | in.readUnsignedByte() << 16 | in.readUnsignedShort();
-                        if (header != FRAME) throw new IOException("Invalid video stream");
-                        in.readFully(next);
-                    }
+                    if (first < 0) return;
+                    int header = first << 24 | in.readUnsignedByte() << 16 | in.readUnsignedShort();
+                    if (header != FRAME) throw new IOException("Invalid video stream");
+                    in.readFully(next);
                     synchronized (DesktopVideo.this) {
                         if (current != this) return;
-                        long now = nanos.getAsLong();
-                        if (first >= 0 && preroll(next, now)) continue;
-                        if (!receivedFrame) firstVisible = now;
-                        if (!preview && useDisplayClock()) {
-                            position = Math.min(profile.durationMs(), offset + TimeUnit.NANOSECONDS.toMillis(now - firstVisible));
-                            timer.record(position, now);
-                        }
                         var previous = picture;
                         picture = next;
                         frames++;

@@ -7,17 +7,20 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import app.pixroost.designsystem.theme.PixroostFormFactor
 import app.pixroost.designsystem.theme.PixroostSpacing
 import app.pixroost.designsystem.theme.PixroostTokens
 import app.pixroost.feature.library.resources.Res
@@ -63,24 +66,12 @@ internal fun LibraryTile(
     } else {
         focus?.rememberTileRequester(item.assetId)?.let { Modifier.focusRequester(it) } ?: Modifier
     }
-    val open = if (onOpen == null) Modifier else Modifier.clickable(role = Role.Button) { onOpen(item) }
     Box(
         modifier = modifier.aspectRatio(1f)
             .clip(shape)
             .background(PixroostTokens.colors.line)
             .then(focusModifier)
-            .then(open)
-            .then(
-                if (selected) {
-                    Modifier.border(
-                        LibraryDetailsConstants.SELECTED_BORDER,
-                        PixroostTokens.colors.primary,
-                        shape,
-                    )
-                } else {
-                    Modifier
-                },
-            )
+            .tileActions(item, selected, onOpen)
             .semantics(mergeDescendants = true) {
                 contentDescription = description
                 this.selected = selected
@@ -98,4 +89,18 @@ internal fun LibraryTile(
             LibraryVideoBadge(item.durationMillis, Modifier.align(Alignment.TopEnd).padding(PixroostSpacing.space4))
         }
     }
+}
+
+@Composable
+private fun Modifier.tileActions(item: LibraryItem, selected: Boolean, onOpen: ((LibraryItem) -> Unit)?): Modifier {
+    val open = if (onOpen == null) Modifier else Modifier.clickable(role = Role.Button) { onOpen(item) }
+    val desktop = PixroostTokens.formFactor == PixroostFormFactor.Desktop
+    val focused = if (desktop) remember(item.assetId) { mutableStateOf(false) } else null
+    val target = if (focused == null) this else onFocusChanged { focused.value = it.isFocused }
+    val color = when {
+        focused?.value == true -> PixroostTokens.colors.focus
+        selected -> PixroostTokens.colors.primary
+        else -> return target.then(open)
+    }
+    return target.then(open).border(LibraryDetailsConstants.SELECTED_BORDER, color, libraryThumbnailShape())
 }

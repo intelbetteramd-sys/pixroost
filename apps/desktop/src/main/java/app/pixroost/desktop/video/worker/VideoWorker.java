@@ -28,6 +28,7 @@ public final class VideoWorker {
     private static int opens;
     private static final long[] positions = new long[8];
     private static long startMs;
+    private static volatile boolean positioned;
     private static volatile long firstFrame;
     private static volatile long frameElapsedMs;
     private static final byte[] block = new byte[MAX_READ];
@@ -88,6 +89,7 @@ public final class VideoWorker {
 
     private static void display(MemorySegment context, MemorySegment picture) {
         try {
+            if (!positioned) return;
             long now = System.nanoTime();
             if (firstFrame == 0) firstFrame = now;
             frameElapsedMs = (now - firstFrame) / 1_000_000;
@@ -98,6 +100,7 @@ public final class VideoWorker {
 
     private static synchronized void sound(MemorySegment context, MemorySegment samples, int count, long pts) {
         try {
+            if (!positioned) return;
             if (count < 1 || count > MAX_SAMPLES) throw new IOException();
             var data = samples.reinterpret(count * 4L).toArray(JAVA_BYTE);
             OUT.writeByte(AUDIO);
@@ -144,10 +147,6 @@ public final class VideoWorker {
         if (media.equals(NIL)) throw new IllegalStateException("Media not created");
         try {
             call("media_add_option", FunctionDescriptor.ofVoid(ADDRESS, ADDRESS), media, ARENA.allocateFrom(":demux=mp4"));
-            if (startMs > 0) {
-                var option = ARENA.allocateFrom(":start-time=" + (startMs / 1000.0));
-                call("media_add_option", FunctionDescriptor.ofVoid(ADDRESS, ADDRESS), media, option);
-            }
             var player = (MemorySegment)call("media_player_new_from_media", FunctionDescriptor.of(ADDRESS, ADDRESS), media);
             if (player.equals(NIL)) throw new IllegalStateException("Player not created");
             try {
@@ -171,10 +170,18 @@ public final class VideoWorker {
                     int state = (int)getState.invokeExact(player);
                     if (state == 6) break; // libvlc_Ended
                     if (state == 7 || state == 5) throw new IOException("Playback stopped");
-                    // On silent MP4 some inputs report a time below start-time through EOF.
-                    // Estimate progress only from actual display callbacks, not elapsed time while stalled.
+                    if (!positioned && state == 4) { // libvlc_Paused
+                        // Queue the seek before releasing the clock. A start-time option alone may
+                        // publish frame zero several times before the demuxer reaches the requested GOP.
+                        // VLC 3 can resolve an exact frame boundary to its predecessor. Step inside it.
+                        call("media_player_set_time", FunctionDescriptor.ofVoid(ADDRESS, JAVA_LONG), player, startMs + 1);
+                        positioned = true;
+                        call("media_player_set_pause", FunctionDescriptor.ofVoid(ADDRESS, JAVA_INT), player, 0);
+                    }
+                    // On silent MP4 the reported clock can freeze even just above the seek target.
+                    // Advance the fallback only on display callbacks, never on a heartbeat alone.
                     long mediaTime = (long)getTime.invokeExact(player);
-                    progress(mediaTime > startMs ? mediaTime : startMs + frameElapsedMs);
+                    progress(Math.max(mediaTime, startMs + frameElapsedMs));
                     Thread.sleep(80);
                 }
             } finally {
@@ -200,6 +207,7 @@ public final class VideoWorker {
         width = Integer.parseInt(args[2]);
         height = Integer.parseInt(args[3]);
         startMs = Long.parseLong(args[4]);
+        positioned = startMs == 0;
         if (size <= 0 || startMs < 0 || width < 1 || height < 1 || Math.max(width, height) > 1920
                 || Math.min(width, height) > 1080) throw new IllegalArgumentException();
         Path binary = Path.of(args[0]);
@@ -215,6 +223,10 @@ public final class VideoWorker {
         calibrate();
         String[] flags = {"--no-sub-autodetect-file", "--no-metadata-network-access", "--no-video-title-show",
                 "--avcodec-hw=none", "--ignore-config", "--no-spu", "--no-plugins-cache", "--quiet"};
+        if (!positioned) {
+            flags = java.util.Arrays.copyOf(flags, flags.length + 1);
+            flags[flags.length - 1] = "--start-paused";
+        }
         var argv = ARENA.allocate(ADDRESS, flags.length);
         for (int i = 0; i < flags.length; ++i) argv.setAtIndex(ADDRESS, i, ARENA.allocateFrom(flags[i]));
         var vlc = (MemorySegment)call("new", FunctionDescriptor.of(ADDRESS, JAVA_INT, ADDRESS), flags.length, argv);

@@ -68,6 +68,15 @@ def linux(root, lib):
         shutil.copyfile(source, target)
 
 
+def repeated_scene(ffmpeg, clip):
+    # The scene at 5 s is identical to frame zero. It turns white 500 ms later.
+    scene = ("color=black:size=640x360:rate=30:duration=8,"
+             "drawbox=x=0:y=0:w=iw:h=ih:c=white:t=fill:enable='between(t,1,3)+gte(t,5.5)'")
+    sp.run([ffmpeg, "-nostdin", "-loglevel", "error", "-f", "lavfi", "-i", scene,
+            "-c:v", "libx264", "-preset", "ultrafast", "-profile:v", "baseline",
+            "-threads", "2", "-g", "30", "-movflags", "+faststart", clip], check=True, timeout=60)
+
+
 def prepare(args):
     root = args.output.resolve()
     root.mkdir()
@@ -82,6 +91,7 @@ def prepare(args):
         windows(root, args.vlc_zip)
     else:
         linux(root, args.libs.resolve(strict=True))
+    repeated_scene(args.ffmpeg, root / "repeated.mp4")
     for name, hd in [("clip.mp4", False), ("hd.mp4", True)]:
         generate(args.ffmpeg, root / name, hd)
     sp.run([args.ffmpeg, "-nostdin", "-loglevel", "error", "-i", root / "clip.mp4",
