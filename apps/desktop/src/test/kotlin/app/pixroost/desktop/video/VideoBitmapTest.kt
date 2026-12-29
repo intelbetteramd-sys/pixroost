@@ -39,9 +39,10 @@ class VideoBitmapTest {
     fun `portrait frame keeps its rows after the next frame reuses the source`() {
         val source = byteArrayOf(1, 0, 0, 0, 2, 0, 0, 0, 3, 0, 0, 0)
         val frame = DesktopVideo.Frame(1, 3, 4, source)
-        val first = frame.toVideoBitmap()
+        val scratch = ByteArray(source.size)
+        val first = frame.toVideoBitmap(scratch)
         source.fill(0)
-        val second = frame.toVideoBitmap()
+        val second = frame.toVideoBitmap(scratch)
 
         assertEquals(1, first.width)
         assertEquals(3, first.height)

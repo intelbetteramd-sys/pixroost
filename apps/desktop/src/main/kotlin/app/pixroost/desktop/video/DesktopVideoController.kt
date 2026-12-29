@@ -1,6 +1,7 @@
 package app.pixroost.desktop.video
 
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asSkiaBitmap
 import app.pixroost.core.result.AppResult
 import app.pixroost.core.result.NotFoundError
 import app.pixroost.core.result.PermissionDeniedError
@@ -24,7 +25,7 @@ import kotlinx.coroutines.launch
 internal class DesktopVideoController(scope: CoroutineScope, private val source: DesktopVideoSource?) {
     private val selected = MutableStateFlow<Selection?>(null)
     private val mutableState = MutableStateFlow(LibraryVideoState())
-    private val mutableFrame = MutableStateFlow<ImageBitmap?>(null)
+    private val mutableFrame = MutableStateFlow<VideoSurface?>(null)
     val state = mutableState.asStateFlow()
     val frame = mutableFrame.asStateFlow()
     val available = source != null
@@ -32,8 +33,12 @@ internal class DesktopVideoController(scope: CoroutineScope, private val source:
     init {
         if (source != null) {
             scope.launch {
-                selected.collectLatest { request ->
-                    if (request != null) observe(source, request)
+                try {
+                    selected.collectLatest { request ->
+                        if (request != null) observe(source, request)
+                    }
+                } finally {
+                    close()
                 }
             }
         }
@@ -42,7 +47,7 @@ internal class DesktopVideoController(scope: CoroutineScope, private val source:
     @Synchronized
     fun open(item: LibraryItem) {
         require(item.type == MediaType.VIDEO && available)
-        mutableFrame.value = null
+        clearFrame()
         mutableState.value = LibraryVideoState(selectedItem = item, loading = true)
         selected.value = Selection(item)
     }
@@ -51,9 +56,15 @@ internal class DesktopVideoController(scope: CoroutineScope, private val source:
     fun close(): Boolean {
         if (selected.value == null) return false
         selected.value = null
-        mutableFrame.value = null
+        clearFrame()
         mutableState.value = LibraryVideoState()
         return true
+    }
+
+    private fun clearFrame() {
+        val old = mutableFrame.value
+        mutableFrame.value = null
+        old?.close()
     }
 
     @Synchronized
@@ -87,10 +98,11 @@ internal class DesktopVideoController(scope: CoroutineScope, private val source:
         val result = appCatching(::StorageError) {
             source.withOriginal(request.item.assetId) { session, name ->
                 request.name = name
+                val buffer = VideoFrameBuffer()
                 session.preview()
                 while (true) {
                     currentCoroutineContext().ensureActive()
-                    if (!update(request, session)) break
+                    if (!update(request, session, buffer)) break
                     delay(if (state.value.playing || state.value.loading) ACTIVE_MS else IDLE_MS)
                 }
                 if (session.accessLost()) LibraryVideoFailure.MISSING else LibraryVideoFailure.PLAYBACK
@@ -110,13 +122,13 @@ internal class DesktopVideoController(scope: CoroutineScope, private val source:
         }
         synchronized(this) {
             if (selected.value === request) {
-                mutableFrame.value = null
+                clearFrame()
                 mutableState.value = LibraryVideoState(request.item, request.name, failure = failure)
             }
         }
     }
 
-    private fun update(request: Selection, session: DesktopVideo): Boolean {
+    private fun update(request: Selection, session: DesktopVideo, buffer: VideoFrameBuffer): Boolean {
         val (play, seek) = synchronized(this) {
             if (selected.value !== request) return false
             request.take()
@@ -132,7 +144,7 @@ internal class DesktopVideoController(scope: CoroutineScope, private val source:
         if (play == true) session.play()
         val snapshot = session.snapshot()
         val changed = snapshot.frames != request.lastFrame
-        val picture = if (changed) session.frame()?.toVideoBitmap() else null
+        val picture = if (changed) buffer.capture(session) else null
         return publish(request, session, snapshot, picture, seek != null || (play == true && state.value.ended))
     }
 
@@ -148,15 +160,17 @@ internal class DesktopVideoController(scope: CoroutineScope, private val source:
         if (selected.value !== request || latest == DesktopVideo.State.CLOSED ||
             latest == DesktopVideo.State.FAILED
         ) {
+            picture?.asSkiaBitmap()?.close()
             return false
         }
         val mode = snapshot.state
-        if (reset) mutableFrame.value = null
+        if (reset) clearFrame()
         if (picture != null) {
-            mutableFrame.value = picture
+            val surface = mutableFrame.value
+            if (surface == null) mutableFrame.value = VideoSurface(picture) else surface.present(picture)
             request.lastFrame = snapshot.frames
         }
-        val ratio = mutableFrame.value?.let { it.width.toFloat() / it.height }
+        val ratio = mutableFrame.value?.let { it.intrinsicSize.width / it.intrinsicSize.height }
         mutableState.value = LibraryVideoState(
             selectedItem = request.item,
             fileName = request.name,
