@@ -37,6 +37,8 @@ public final class DesktopVideo implements AutoCloseable {
 
     synchronized boolean accessLost() { return accessLost; }
 
+    public static boolean trial() { return InstalledVideo.trial(); }
+
     public static boolean available() { return DecoderInstallation.forDistribution().isPresent(); }
 
     public static DesktopVideo open(FolderVideo source) throws IOException {

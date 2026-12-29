@@ -1,0 +1,22 @@
+Pixroost Video Check — private device evaluation only. Do not redistribute.
+
+Pixroost sources and notices: https://github.com/intelbetteramd-sys/pixroost
+See LICENSE and NOTICE here, and the runtime/legal directory for the bundled Java runtime.
+No system installation of VLC is modified. No media or decoder downloads occur at application startup.
+
+Windows x64: VideoLAN.LibVLC.Windows 3.0.24, VideoLAN and contributors.
+https://www.nuget.org/packages/VideoLAN.LibVLC.Windows/3.0.24
+Declared package license LGPL-2.1-or-later. See COPYING.LIB.
+Source: https://code.videolan.org/videolan/vlc/-/tree/3.0.24
+Build scripts: https://code.videolan.org/videolan/libvlc-nuget
+The avcodec and swscale plugins use FFmpeg. https://ffmpeg.org/legal.html
+The package declaration does not certify the licensing of every transitive component.
+
+Linux x86_64: Debian library packages, versions and licensing information under debian-licenses.
+https://packages.debian.org/trixie/libvlc5
+https://packages.debian.org/trixie/vlc-plugin-base
+https://sources.debian.org/src/vlc/
+
+See inventory.json for the selected libraries. To replace the libraries, rebuild and verify
+the private package from source. Keep all notices and recheck licensing before redistribution.
+No patent license for media codecs is asserted by Pixroost.

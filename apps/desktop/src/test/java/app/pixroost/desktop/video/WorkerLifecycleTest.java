@@ -16,8 +16,17 @@ import static org.junit.Assert.*;
 public class WorkerLifecycleTest {
     @Test public void observeSyntheticPlaybackOnDisposableRunner() throws Exception {
         if (!enabled() || !"1".equals(System.getenv("PIXROOST_WORKER_AUDIT"))) return;
-        var installation = new DecoderInstallation(runtime(), jar(), libraries(),
-                RuntimeInventory.digest(libraries(), jar(), runtime()));
+        // Audit the installed package in addition to the tests against disposable fixture paths.
+        var app = InstalledVideo.IMAGE.resolve("app");
+        Path mainJar;
+        try (var jars = Files.list(app)) {
+            mainJar = jars.filter(p -> p.getFileName().toString().matches("desktop-[0-9a-f]+[.]jar"))
+                    .findFirst().orElseThrow();
+        }
+        var installation = new DecoderInstallation(InstalledVideo.IMAGE.resolve("runtime"),
+                InstalledVideo.IMAGE.resolve("worker/pixroost-decoder.jar"), InstalledVideo.IMAGE.resolve("engine"),
+                InstalledVideo.fingerprint(mainJar).orElseThrow(), true);
+        installation.verifyFiles();
         try (var audit = new PlaybackAudit(installation);
              var clip = new Clip();
              var video = new DesktopVideo(clip, audit, Device::new)) {

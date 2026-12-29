@@ -105,7 +105,7 @@ libVLC отстаёт от заданной позиции, использует
 
 ## Лицензии и выпуск
 
-В пакет Pixroost не включены VLC, плагины и FFmpeg. Внешние файлы используются только на стенде.
+В публичный пакет Pixroost не включены VLC, плагины и FFmpeg. Локальная установка для аппаратной проверки описана ниже.
 Для проверенного образа Windows на Temurin 25.0.4.1 в каталоге runtime/legal сохранены
 уведомления каждого из семи модулей JRE, включая LICENSE и ASSEMBLY_EXCEPTION для java.base.
 [Temurin](https://adoptium.net/docs/faq/) распространяется по GPLv2 с Classpath Exception.
@@ -128,3 +128,51 @@ libVLC отстаёт от заданной позиции, использует
 Необходимы проверка неизменяемой установки и трассы обращений на каждой целевой системе,
 включая зависимости, плагины и сетевые обращения, проверка звука на реальных устройствах
 и тест конечного установщика. Пока нет подтверждения, воспроизведение остаётся недоступным.
+
+## Проверка установленного приложения
+
+[ADR 0014](../architecture/adr/0014-video-hardware-trial.md) определяет отдельную закрытую сборку.
+Её установщики не предназначены для публикации. Использовать на копиях тестовых роликов.
+
+### Windows x64
+
+1. Собрать образ командой `gradlew.bat -Ppixroost.verifyDecoderPackage=true :apps:desktop:createDistributable :apps:desktop:decoderJar` на JDK 25.
+2. Создать контрольный файл `repeated.mp4` функцией `repeated_scene` из
+   [prepare.py](../../tools/video/prepare.py) с версией генератора из `tools/video/fixture-tools.txt`.
+   [CI](../../.github/workflows/desktop-video-probe.yml) готовит его автоматически.
+3. Из корня проекта в PowerShell 7 выполнить
+   `./tools/video/build-check.ps1 -Output ./apps/desktop/build/video-check-local -Sample ./apps/desktop/build/decoder-test/repeated.mp4`.
+   Нужен новый выходной каталог. В нём появится `private/Pixroost-Video-Check-x64.exe`.
+   Инструменты сборки и пакет NuGet проверяются по закреплённым хешам.
+4. Установить от администратора в `C:\Program Files\Pixroost Video Check` на NTFS.
+   Запускать из меню «Пуск» от обычного пользователя. Профиль — `%LOCALAPPDATA%\PixroostVideoCheck`.
+   Установка поверх предыдущего тестового экземпляра запрещена. Закрыть его и удалить
+   через «Установленные приложения». Профиль с индексом сохраняется.
+
+### Linux amd64
+
+Взять архив `pixroost-video-check-linux-amd64.tar.gz` из успешного задания Desktop video probe
+для проверенной ревизии. Распаковать в пустой каталог. На сборочной машине нужны Python 3.10+,
+Docker с доступом к Debian и dpkg-deb. На целевой машине нужны графический сеанс, bubblewrap
+и разрешённые ядром пространства имён. Не отключать системные политики.
+
+```sh
+python3 -B tools/video/linux-kit.py build --image image --expected inventory.json --output local-check
+sudo apt install ./local-check/pixroost-video-check.deb
+/opt/pixroost-video-check/bin/Pixroost
+```
+
+Docker используется только при сборке пакета. При несовпадении состава с CI сборка
+прерывается. Профиль находится в `$XDG_DATA_HOME/pixroostvideocheck` либо
+`~/.local/share/pixroostvideocheck`. Удаление пакета — `sudo apt remove pixroost-video-check`.
+
+### Критерии
+
+Установленный штатный launcher с аргументом `--check-video-installation` декодирует два
+кадра встроенного контрольного MP4 без доступа к библиотеке пользователя и без звука.
+Код выхода 0 означает правильные кадры на пятой и шестой секундах, 3 — нет допуска,
+4–6 — сбой воспроизведения. Команда не включает движок в обычной сборке.
+CI проверяет запуск из установки и отказ запуска из временного каталога, а также
+обращения дочернего процесса из установленного комплекта. Физические проверки ведутся
+в [#83](https://github.com/intelbetteramd-sys/pixroost/issues/83). До них допуск для
+публичных установок остаётся пустым.
