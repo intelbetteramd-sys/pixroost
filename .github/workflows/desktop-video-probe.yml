@@ -95,6 +95,17 @@ jobs:
           if ($LASTEXITCODE) {throw 'VLC download failed'}
           $ffmpeg = (Get-ChildItem "$env:RUNNER_TEMP/fixture-tools/imageio_ffmpeg/binaries" -Filter 'ffmpeg-*.exe').FullName
           python -B tools/video/prepare.py --ffmpeg $ffmpeg --image $env:PIXROOST_PACKAGED_IMAGE --vlc-zip $zip --output apps/desktop/build/decoder-test
+      - name: Install and verify private Windows candidate
+        if: runner.os == 'Windows'
+        env:
+          PIXROOST_RUNNER: ${{ runner.environment }}
+        shell: pwsh
+        run: ./tools/video/verify-check.ps1
+      - name: Install and verify private Linux candidate
+        if: runner.os == 'Linux'
+        env:
+          PIXROOST_RUNNER: ${{ runner.environment }}
+        run: bash tools/video/verify-check.sh
       - name: Exercise packaged worker with pinned folder videos
         env:
           PIXROOST_RUNNER: ${{ runner.environment }}
@@ -102,6 +113,14 @@ jobs:
         shell: bash
         run: |
           ./gradlew -Ppixroost.verifyDecoderPackage=true "-Ppixroost.videoFixture=${GITHUB_WORKSPACE//\\//}/apps/desktop/build/decoder-test" :apps:desktop:test --tests '*video.*Test*'
+      - name: Save reproducible Linux kit without VLC binaries
+        if: runner.os == 'Linux'
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          path: ${{ runner.temp }}/pixroost-video-check-linux-amd64.tar.gz
+          if-no-files-found: error
+          archive: false
+          retention-days: 14
       - name: Finish interrupted worker audit
         if: always() && runner.os == 'Windows' && env.PIXROOST_TRACE_DIRECTORY != ''
         shell: powershell

@@ -15,11 +15,14 @@ import app.pixroost.core.result.getOrNull
 import app.pixroost.desktop.library.DesktopLibraryRuntime
 import app.pixroost.desktop.library.DesktopLibraryWindow
 import app.pixroost.desktop.library.desktopLibraryDirectory
+import app.pixroost.desktop.video.InstalledVideoCheck
 import java.util.ResourceBundle
 import javax.swing.JOptionPane
 import javax.swing.SwingUtilities
+import kotlin.system.exitProcess
 
-fun main() {
+fun main(args: Array<String>) {
+    if (args.singleOrNull() == "--check-video-installation") exitProcess(InstalledVideoCheck.run())
     AppLogging.install(AppLogging.severityFrom(System.getProperty(DesktopConstants.LOG_LEVEL_PROPERTY)))
     startPixroostKoin(AppPlatform.Desktop)
     val storage = appCatching({ StorageError() }) { DesktopLibraryRuntime.open(desktopLibraryDirectory()) }

@@ -11,9 +11,15 @@ final class DecoderInstallation implements DecoderFactory {
     private final Path runtime, worker, libraries;
     private final String expected;
     private final boolean windows;
+    private final boolean installed;
     private static final String WORKER = "app.pixroost.desktop.video.worker.VideoWorker";
 
     DecoderInstallation(Path runtime, Path worker, Path libraries, String expected) {
+        this(runtime, worker, libraries, expected, false);
+    }
+
+    DecoderInstallation(Path runtime, Path worker, Path libraries, String expected, boolean installed) {
+        this.installed = installed;
         this.runtime = runtime;
         this.worker = worker;
         this.libraries = libraries;
@@ -21,10 +27,9 @@ final class DecoderInstallation implements DecoderFactory {
         windows = System.getProperty("os.name").startsWith("Windows");
     }
 
-    /** Release allowlist stays empty until the installed build and its access trace have been approved.
-     * Neither a local preference nor an environment variable may activate a diagnostic installation. */
+    /** Release builds have no embedded trial manifest. */
     static Optional<DecoderInstallation> forDistribution() {
-        return Optional.empty();
+        return InstalledVideo.locate();
     }
 
     @Override public DecoderProcess open(Mp4Profile profile, long size, long offsetMs) throws IOException {
@@ -33,7 +38,8 @@ final class DecoderInstallation implements DecoderFactory {
         return LinuxDecoder.launch(runtime, worker, libraries, plan.options);
     }
 
-    LaunchPlan verify(Mp4Profile profile, long size, long offsetMs) throws IOException {
+    void verifyFiles() throws IOException {
+        if (installed) InstalledVideo.checkPermissions();
         if (!Set.of("amd64", "x86_64").contains(System.getProperty("os.arch")) ||
                 (!windows && !System.getProperty("os.name").equals("Linux"))) throw new IOException();
         Path java = runtime.resolve(windows ? "bin/java.exe" : "bin/java");
@@ -43,6 +49,11 @@ final class DecoderInstallation implements DecoderFactory {
         }
         if (!Files.isRegularFile(worker) || !Files.isRegularFile(java) ||
                 !RuntimeInventory.matches(libraries, worker, runtime, expected)) throw new IOException("Unverified installation");
+    }
+
+    LaunchPlan verify(Mp4Profile profile, long size, long offsetMs) throws IOException {
+        verifyFiles();
+        Path java = runtime.resolve(windows ? "bin/java.exe" : "bin/java");
         var options = List.of("-XX:-UsePerfData", "-XX:ActiveProcessorCount=2", "-Xmx128m",
                 "--enable-native-access=ALL-UNNAMED", "-cp", windows ? worker.toString() : "/worker.jar", WORKER,
                 windows ? libraries.resolve("libvlc.dll").toString() : "/usr/lib/x86_64-linux-gnu/libvlc.so.5",

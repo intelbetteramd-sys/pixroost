@@ -13,6 +13,12 @@ import java.util.*;
 final class RuntimeInventory {
     private static final int MAX_ENTRIES = 32_768;
 
+    // Called by the private package builder using this image's own JRE, never by the GUI.
+    public static void main(String[] args) throws IOException {
+        if (args.length != 3) throw new IOException("Expected engine, worker, runtime");
+        System.out.println(digest(Path.of(args[0]), Path.of(args[1]), Path.of(args[2])));
+    }
+
     static boolean matches(Path root, Path worker, Path runtime, String expected) throws IOException {
         return expected != null && !expected.isBlank() && expected.equals(digest(root, worker, runtime));
     }
