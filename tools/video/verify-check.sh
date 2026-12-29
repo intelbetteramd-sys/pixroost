@@ -13,7 +13,9 @@ cp tools/video/{linux-kit.py,candidate.py,prepare.py,NOTICES.txt} "$kit/tools/vi
 cp apps/desktop/build/decoder-test/repeated.mp4 "$kit/tools/video/"
 cp docs/tech/spikes/desktop-video/sync/{Dockerfile,restrict.py,run.py} "$kit/docs/tech/spikes/desktop-video/sync/"
 cd "$kit"
-python3 -B tools/video/linux-kit.py build --image image --output "$work/first"
+python3 -B tools/video/linux-kit.py inventory --image image --output "$work/first"
+test ! -e "$work/first/pixroost-video-check.deb"
+if python3 -B tools/video/linux-kit.py build --image image --output "$work/unpinned"; then exit 1; fi
 cp "$work/first/inventory.json" .
 if find image -type f \( -name 'libvlc*' -o -name '*_plugin.so' -o -name 'plugins.dat' \) | grep .; then exit 1; fi
 tar -czf "$RUNNER_TEMP/pixroost-video-check-linux-amd64.tar.gz" image tools docs inventory.json LICENSE NOTICE
@@ -29,4 +31,17 @@ check() {
     test "$status" = "$2"
 }
 check "$work/checked/root/opt/pixroost-video-check" 3
+stat -c '%n %u %a' /opt /usr /usr/bin /usr/bin/bwrap "$root" "$root/lib/runtime"
+cmp inventory.json "$root/legal/inventory.json"
+check "$root" 0
+# Two disposable sentinels. First change the inventory, then test an untrusted file owner
+# outside the inventory. No executable files are changed and permissions are never widened.
+for probe in "$root/lib/engine/extra-module.test" "$root/legal/owner.test"; do
+    owner=root
+    if [[ "$probe" == */legal/* ]]; then owner=$(id -u); fi
+    test ! -e "$probe"
+    sudo install -m 0444 -o "$owner" /dev/null "$probe"
+    check "$root" 3
+    sudo unlink "$probe"
+done
 check "$root" 0

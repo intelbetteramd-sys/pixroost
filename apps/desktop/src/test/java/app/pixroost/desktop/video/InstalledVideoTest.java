@@ -11,12 +11,24 @@ import static org.junit.Assert.*;
 public class InstalledVideoTest {
     @Rule public final TemporaryFolder temp = new TemporaryFolder();
 
-    @Test public void ordinaryClasspathAndLooseFileCannotActivateTrial() throws IOException {
+    @Test public void ordinaryClasspathAndLooseFileCannotActivateTrial() throws Exception {
         var loose = temp.newFolder().toPath();
         Files.writeString(loose.resolve("pixroost-video-check.sha256"), "a".repeat(64));
         assertFalse(InstalledVideo.trial());
         assertFalse(DesktopVideo.available());
         assertEquals(3, InstalledVideoCheck.run());
+    }
+
+    @Test public void trialCannotFallBackToTheLibraryProfileWhenItsStampIsLost() throws IOException {
+        var installed = InstalledVideo.IMAGE.resolve("app/missing.jar");
+        assertTrue(InstalledVideo.trial(installed, InstalledVideo.LAUNCHER));
+        var unrelated = Path.of("other");
+        assertThrows(IOException.class, () -> InstalledVideo.trial(installed, unrelated));
+        assertThrows(IOException.class, () -> InstalledVideo.trial(jar(null), InstalledVideo.LAUNCHER));
+        assertTrue(InstalledVideo.trial(jar("malformed"), unrelated));
+        assertFalse(InstalledVideo.trial(jar(null), unrelated));
+        var broken = temp.newFile().toPath();
+        assertThrows(IOException.class, () -> InstalledVideo.trial(broken, unrelated));
     }
 
     @Test public void stampIsReadFromTheSpecifiedJarOnly() throws IOException {

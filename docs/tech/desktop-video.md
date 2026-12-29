@@ -158,10 +158,13 @@ Docker с доступом к Debian и dpkg-deb. На целевой машин
 
 ```sh
 python3 -B tools/video/linux-kit.py build --image image --expected inventory.json --output local-check
-sudo apt install ./local-check/pixroost-video-check.deb
+sudo apt install --reinstall ./local-check/pixroost-video-check.deb
+cmp inventory.json /opt/pixroost-video-check/legal/inventory.json
 /opt/pixroost-video-check/bin/Pixroost
 ```
 
+У тестовых DEB одинаковая версия. При обновлении закрыть приложение и обязательно указать
+`--reinstall`. Если `cmp` сообщает о различиях, остановиться и проверить выбранную сборку.
 Docker используется только при сборке пакета. При несовпадении состава с CI сборка
 прерывается. Профиль находится в `$XDG_DATA_HOME/pixroostvideocheck` либо
 `~/.local/share/pixroostvideocheck`. Удаление пакета — `sudo apt remove pixroost-video-check`.

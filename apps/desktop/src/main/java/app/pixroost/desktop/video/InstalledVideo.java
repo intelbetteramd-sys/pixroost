@@ -22,17 +22,24 @@ final class InstalledVideo {
 
     private InstalledVideo() {}
 
-    static boolean trial() {
-        try {
-            var code = codeSource();
-            return Files.isRegularFile(code) && fingerprint(code).isPresent();
-        } catch (Exception unavailable) {
-            return false;
+    static boolean trial() throws Exception {
+        return trial(codeSource(), ProcessHandle.current().info().command().map(Path::of).orElseThrow());
+    }
+
+    // Profile identity must survive a lost or malformed decoder stamp. Fail before opening a
+    // database when the launcher and its application disagree about where they are installed.
+    static boolean trial(Path code, Path command) throws IOException {
+        boolean installed = LAUNCHER.equals(command);
+        if (installed != code.startsWith(HOME)) throw new IOException("Inconsistent installation");
+        if (installed) return true;
+        if (Files.isDirectory(code)) return false;
+        try (var jar = new JarFile(code.toFile())) {
+            return jar.getJarEntry(MARKER) != null || jar.getJarEntry("META-INF/pixroost-video-check.mp4") != null;
         }
     }
 
     private static Path codeSource() throws Exception {
-        return Path.of(InstalledVideo.class.getProtectionDomain().getCodeSource().getLocation().toURI());
+        return Path.of(InstalledVideo.class.getProtectionDomain().getCodeSource().getLocation().toURI()).toRealPath();
     }
 
     // Open our own JAR explicitly. A classpath resource, environment or sidecar cannot grant permission.
@@ -49,20 +56,23 @@ final class InstalledVideo {
 
     static Optional<DecoderInstallation> locate() {
         try {
-            var code = codeSource();
-            var process = ProcessHandle.current().info().command();
-            if (!code.getParent().equals(IMAGE.resolve("app")) ||
-                    !process.map(Path::of).filter(LAUNCHER::equals).isPresent() ||
-                    !RUNTIME.equals(Path.of(System.getProperty("java.home"))) ||
-                    !Files.isRegularFile(code, LinkOption.NOFOLLOW_LINKS)) return Optional.empty();
-            var pin = fingerprint(code);
-            if (pin.isEmpty()) return Optional.empty();
-            var installation = new DecoderInstallation(RUNTIME, WORKER, ENGINE, pin.get(), true);
-            installation.verifyFiles();
-            return Optional.of(installation);
+            return Optional.of(checkedInstallation());
         } catch (Exception | LinkageError unavailable) {
             return Optional.empty();
         }
+    }
+
+    static DecoderInstallation checkedInstallation() throws Exception {
+        var code = codeSource();
+        var command = ProcessHandle.current().info().command().map(Path::of).orElseThrow();
+        if (!code.getParent().equals(IMAGE.resolve("app")) || !Files.isRegularFile(code, LinkOption.NOFOLLOW_LINKS))
+            throw new IOException("application");
+        if (!command.equals(LAUNCHER)) throw new IOException("launcher");
+        if (!RUNTIME.equals(Path.of(System.getProperty("java.home")).toRealPath())) throw new IOException("runtime");
+        var pin = fingerprint(code).orElseThrow(() -> new IOException("stamp"));
+        var installation = new DecoderInstallation(RUNTIME, WORKER, ENGINE, pin, true);
+        installation.verifyFiles();
+        return installation;
     }
 
     static void checkPermissions() throws IOException {
@@ -95,6 +105,6 @@ final class InstalledVideo {
                 !Files.isSymbolicLink(path) &&
                 (int)Files.getAttribute(path, "unix:uid", LinkOption.NOFOLLOW_LINKS) == 0 &&
                 ((int)Files.getAttribute(path, "unix:mode", LinkOption.NOFOLLOW_LINKS) & 0022) == 0;
-        if (!safe) throw new IOException("Unprotected decoder installation");
+        if (!safe) throw new IOException(path.startsWith(HOME) ? "package permissions" : "ancestor permissions");
     }
 }

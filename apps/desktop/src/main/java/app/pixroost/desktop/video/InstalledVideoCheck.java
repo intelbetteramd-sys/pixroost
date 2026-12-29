@@ -12,7 +12,18 @@ public final class InstalledVideoCheck {
     private InstalledVideoCheck() {}
 
     public static int run() {
-        if (!DesktopVideo.available()) return 3;
+        try {
+            InstalledVideo.checkedInstallation();
+        } catch (Exception | LinkageError unavailable) {
+            String category = switch (String.valueOf(unavailable.getMessage())) {
+                case "application", "launcher", "runtime", "stamp", "package permissions", "ancestor permissions",
+                     "Unexpected installation link", "No trusted sandbox", "Sandbox unavailable",
+                     "Unverified installation", "Untrusted path", "External library link" -> unavailable.getMessage();
+                default -> unavailable.getClass().getSimpleName();
+            };
+            System.err.println("Video installation rejected: " + category);
+            return 3;
+        }
         try (var source = new Sample(); var session = DesktopVideo.open(source)) {
             session.seek(5_000);
             if (!preview(session, false)) return 4;

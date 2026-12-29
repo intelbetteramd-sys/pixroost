@@ -54,7 +54,12 @@ def load(path):
         return json.load(stream)
 
 
-def build(source, output, expected):
+def build(source, output, expected, *, inventory_only=False):
+    if inventory_only:
+        if os.getenv("GITHUB_ACTIONS") != "true" or os.getenv("PIXROOST_RUNNER") != "github-hosted":
+            raise SystemExit("A hosted CI run is required for the initial inventory")
+    elif not expected:
+        raise SystemExit("A reference inventory is required")
     if platform.system() != "Linux" or platform.machine() != "x86_64":
         raise SystemExit("Linux amd64 required")
     source = source.resolve(strict=True)
@@ -80,20 +85,28 @@ def build(source, output, expected):
         engine(image, Path(work))
     inventory = output / "inventory.json"
     sp.run(["python3", "-B", HERE / "candidate.py", "seal", "--image", image, "--inventory", inventory], check=True)
+    if inventory_only:
+        return
     actual = load(inventory)
-    if expected and actual != reference:
+    if actual != reference:
         raise SystemExit("Inventory differs from CI. Package refused.")
+    # Do not preserve a builder's group-writable cache permissions in an administrative installation.
+    for path in [root, *root.rglob("*")]:
+        if not path.is_symlink():
+            path.chmod(path.stat().st_mode & 0o755)
     (root / "DEBIAN").mkdir()
     (root / "DEBIAN/control").write_text(CONTROL, encoding="utf-8")
-    sp.run(["dpkg-deb", "--root-owner-group", "--build", root, output / f"{PACKAGE}.deb"], check=True)
+    sp.run(["dpkg-deb", "--root-owner-group", "-Zgzip", "-z3", "--build", root, output / f"{PACKAGE}.deb"], check=True)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("command", choices=["build"])
+    parser.add_argument("command", choices=["build", "inventory"])
     parser.add_argument("--image", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--expected", type=Path, help="Require a matching CI inventory before packaging")
     args = parser.parse_args()
     os.umask(0o022)
-    build(args.image, args.output, args.expected)
+    if (args.command == "build") != bool(args.expected):
+        parser.error("build requires --expected; inventory does not accept it")
+    build(args.image, args.output, args.expected, inventory_only=args.command == "inventory")
