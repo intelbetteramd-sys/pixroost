@@ -1,0 +1,22 @@
+package app.pixroost.app.ui.firstrun
+
+import androidx.compose.runtime.Composable
+import app.pixroost.app.resources.Res
+import app.pixroost.app.resources.first_run_access_body
+import app.pixroost.app.resources.first_run_denied_body
+import app.pixroost.app.resources.first_run_selection
+import app.pixroost.app.resources.first_run_settings_body
+import app.pixroost.app.resources.first_run_types
+import app.pixroost.app.resources.first_run_welcome_body
+import org.jetbrains.compose.resources.stringResource
+
+@Composable
+internal fun firstRunDescription(step: FirstRunStep, canSelect: Boolean): String = stringResource(
+    when (step) {
+        FirstRunStep.Welcome -> Res.string.first_run_welcome_body
+        FirstRunStep.Access -> Res.string.first_run_access_body
+        FirstRunStep.Limited -> if (canSelect) Res.string.first_run_selection else Res.string.first_run_types
+        FirstRunStep.Denied -> Res.string.first_run_denied_body
+        FirstRunStep.Settings -> Res.string.first_run_settings_body
+    },
+)

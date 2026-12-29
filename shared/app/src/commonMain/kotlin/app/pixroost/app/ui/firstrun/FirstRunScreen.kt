@@ -1,0 +1,43 @@
+package app.pixroost.app.ui.firstrun
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import app.pixroost.designsystem.theme.PixroostSpacing
+
+@Composable
+fun FirstRunScreen(
+    step: FirstRunStep,
+    canSelect: Boolean,
+    permissionGroup: GalleryPermissionGroup,
+    onPrimary: () -> Unit,
+    onSecondary: () -> Unit,
+    modifier: Modifier = Modifier,
+    error: Boolean = false,
+    busy: Boolean = false,
+) {
+    Box(modifier.fillMaxSize().testTag("first-run-root"), contentAlignment = Alignment.TopCenter) {
+        key(step) {
+            Column(
+                modifier = Modifier.widthIn(max = FirstRunConstants.MAX_WIDTH)
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = PixroostSpacing.space24, vertical = PixroostSpacing.space16),
+                verticalArrangement = Arrangement.SpaceBetween,
+            ) {
+                FirstRunIntro(step, canSelect, permissionGroup)
+                FirstRunActions(step, onPrimary, onSecondary, error, busy)
+            }
+        }
+    }
+}
