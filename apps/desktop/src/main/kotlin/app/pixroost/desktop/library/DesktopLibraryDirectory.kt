@@ -1,15 +1,13 @@
 package app.pixroost.desktop.library
 
-import app.pixroost.desktop.video.DesktopVideo
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.attribute.PosixFilePermissions
 
 /** Pixroost keeps its database and previews under the current OS user's application data. */
-internal fun desktopLibraryDirectory(): Path {
+internal fun desktopLibraryDirectory(profile: String): Path {
     val home = Path.of(System.getProperty("user.home"))
     val os = System.getProperty("os.name")
-    val profile = if (DesktopVideo.trial()) "PixroostVideoCheck" else "Pixroost"
     val directory = when {
         os.startsWith("Windows", ignoreCase = true) -> {
             val localAppData = System.getenv("LOCALAPPDATA")?.takeIf { it.isNotBlank() }?.let { Path.of(it) }
