@@ -18,6 +18,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import app.pixroost.app.ui.FocusRingScrollSpec
 import app.pixroost.designsystem.theme.PixroostSpacing
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -35,7 +36,7 @@ fun FirstRunScreen(
 ) {
     Box(modifier.fillMaxSize().testTag("first-run-root"), contentAlignment = Alignment.TopCenter) {
         val inset = with(LocalDensity.current) { PixroostSpacing.space8.toPx() }
-        val focusSpec = remember(inset) { FirstRunFocusSpec(inset) }
+        val focusSpec = remember(inset) { FocusRingScrollSpec(inset) }
         CompositionLocalProvider(LocalBringIntoViewSpec provides focusSpec) {
             key(step) {
                 Column(

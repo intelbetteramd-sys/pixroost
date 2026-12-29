@@ -32,6 +32,17 @@ class DesktopShellTest {
     }
 
     @Test
+    fun `missing taskbar at the moment of closing overrides an earlier registration`() {
+        var exited = false
+        val shell = DesktopShell({}, { exited = true })
+        shell.onTrayChanged(true)
+        shell.trayReady = { false }
+        shell.closeWindow()
+        assertTrue(exited)
+        assertTrue(shell.visible)
+    }
+
+    @Test
     fun `failed registration keeps close as full exit`() {
         var exits = 0
         val shell = DesktopShell({}, { exits++ })

@@ -4,6 +4,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
+import androidx.compose.ui.window.rememberWindowState
 import app.pixroost.app.di.startPixroostKoin
 import app.pixroost.app.navigation.AppPlatform
 import app.pixroost.app.ui.PixroostRoot
@@ -47,11 +48,16 @@ fun main(args: Array<String>) {
                 if (runtime != null) {
                     DesktopLibraryWindow(runtime, requireNotNull(instance), onExit = ::exitApplication)
                 } else {
-                    DisposableEffect(instance) {
-                        val listener = instance?.listenForQuit(::exitApplication)
-                        onDispose { listener?.close() }
-                    }
-                    Window(onCloseRequest = ::exitApplication, title = AppInfo.NAME) {
+                    val state = rememberWindowState()
+                    val quit = ::exitApplication
+                    Window(onCloseRequest = quit, title = AppInfo.NAME, state = state) {
+                        DisposableEffect(instance, window) {
+                            val listener = instance?.listenForQuit(quit) {
+                                state.isMinimized = false
+                                window.toFront()
+                            }
+                            onDispose { listener?.close() }
+                        }
                         PixroostRoot(feedContent = {
                             Text(ResourceBundle.getBundle("library").getString("storage_error"))
                         })
@@ -60,4 +66,6 @@ fun main(args: Array<String>) {
             }
         }
     }
+    // A failed XEmbed registration can leave an AWT peer alive. Exit only after both owners have closed.
+    exitProcess(0)
 }

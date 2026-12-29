@@ -12,6 +12,7 @@ import java.awt.event.MouseAdapter
 import java.awt.event.MouseEvent
 import java.beans.PropertyChangeListener
 import java.util.ResourceBundle
+import javax.swing.Timer
 
 /** Registration must succeed before the close button may hide the only window. */
 internal class DesktopTray private constructor(private val tray: SystemTray, private val shell: DesktopShell) :
@@ -25,28 +26,45 @@ internal class DesktopTray private constructor(private val tray: SystemTray, pri
             }
         })
     }
+    private val windows = System.getProperty("os.name").startsWith("Windows")
+    private val taskbar = if (windows) WindowsTaskbar.current() else null
+    private val monitor = Timer(CHECK_MILLIS) { if (!shell.visible) checkRegistration() }
     private var disposed = false
-    private val changes = PropertyChangeListener {
-        EventQueue.invokeLater {
-            if (!disposed) shell.onTrayChanged(SystemTray.isSupported() && icon in tray.trayIcons)
+    private val changes = PropertyChangeListener { EventQueue.invokeLater(::checkRegistration) }
+
+    private fun registered(): Boolean = !disposed && SystemTray.isSupported() &&
+        icon in tray.trayIcons && (taskbar == null || taskbar == WindowsTaskbar.current())
+
+    private fun checkRegistration() {
+        if (!disposed && !registered()) {
+            shell.onTrayChanged(false)
+            close()
         }
     }
 
     private fun register() {
+        check(taskbar != 0L)
         tray.addPropertyChangeListener(ICONS, changes)
         tray.addPropertyChangeListener(SUPPORT, changes)
         tray.add(icon)
-        shell.onTrayChanged(icon in tray.trayIcons)
+        check(registered())
+        shell.trayReady = ::registered
+        shell.onTrayChanged(true)
+        monitor.start()
     }
 
     override fun close() {
+        if (disposed) return
         disposed = true
+        monitor.stop()
+        shell.trayReady = { false }
         tray.removePropertyChangeListener(ICONS, changes)
         tray.removePropertyChangeListener(SUPPORT, changes)
         tray.remove(icon)
     }
 
     companion object {
+        private const val CHECK_MILLIS = 1_000
         private const val ICONS = "trayIcons"
         private const val SUPPORT = "systemTray"
 

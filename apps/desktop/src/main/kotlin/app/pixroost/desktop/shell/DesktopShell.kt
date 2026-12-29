@@ -8,8 +8,8 @@ import androidx.compose.runtime.setValue
 internal class DesktopShell(private val pauseVideo: () -> Unit, private val exit: () -> Unit) {
     var visible by mutableStateOf(true)
         private set
-    var trayAvailable = false
-        private set
+    private var trayAvailable = false
+    var trayReady: () -> Boolean = { true }
     private var exiting = false
     var beforeHide: () -> Unit = {}
     var bringToFront: () -> Unit = {}
@@ -21,7 +21,7 @@ internal class DesktopShell(private val pauseVideo: () -> Unit, private val exit
 
     fun closeWindow() {
         if (exiting) return
-        if (!trayAvailable) return quit()
+        if (!trayAvailable || !trayReady()) return quit()
         beforeHide()
         pauseVideo()
         visible = false
