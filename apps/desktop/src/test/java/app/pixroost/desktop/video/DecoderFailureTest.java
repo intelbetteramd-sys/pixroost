@@ -246,7 +246,7 @@ public class DecoderFailureTest {
         try (var output = new PcmOutput(() -> device, () -> fail("Unexpected audio failure"))) {
             output.awaitReady();
             long due = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(200);
-            output.enqueue(new byte[SAMPLE_BYTES], due);
+            enqueueForWrite(output, due);
             await(device.writeEntered, "First PCM packet");
             assertTrue(device.firstWrite >= due);
         }
@@ -473,9 +473,13 @@ public class DecoderFailureTest {
     }
 
     private static void enqueueForWrite(PcmOutput output) throws IOException {
+        enqueueForWrite(output, System.nanoTime());
+    }
+
+    private static void enqueueForWrite(PcmOutput output, long due) throws IOException {
         // PcmOutput accepts batches independently of wire packet limits. Keep a writable tail
         // for longer than the bounded write-entry wait, so scheduling cannot trim it all away.
-        output.enqueue(new byte[RATE * SAMPLE_BYTES * 10], System.nanoTime());
+        output.enqueue(new byte[RATE * SAMPLE_BYTES * 10], due);
     }
 
     private static void await(CountDownLatch signal, String description) throws InterruptedException {
