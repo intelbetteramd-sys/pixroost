@@ -11,6 +11,9 @@ import app.pixroost.database.PixroostDatabase
 import app.pixroost.database.applyPixroostDefaults
 import app.pixroost.database.pixroostDatabaseBuilder
 import app.pixroost.desktop.DesktopConstants
+import app.pixroost.desktop.archive.ArchiveInspector
+import app.pixroost.desktop.archive.ArchiveStore
+import app.pixroost.desktop.archive.DesktopArchive
 import app.pixroost.desktop.video.DesktopVideo
 import app.pixroost.desktop.video.DesktopVideoController
 import app.pixroost.desktop.video.DesktopVideoSource
@@ -47,6 +50,11 @@ internal class DesktopLibraryRuntime private constructor(
     val connections = LibraryConnections(database, dispatchers)
     private val folders =
         DesktopFolderSources(database, connections, dispatchers, directory.toAbsolutePath().normalize())
+    val archive = DesktopArchive(
+        ArchiveStore(directory),
+        ArchiveInspector(directory, folders::connectedPaths),
+        dispatchers,
+    )
     private val loader = PreviewImageLoader(
         PlatformContext.INSTANCE,
         directory.resolve(DesktopConstants.PREVIEW_CACHE_DIRECTORY).toOkioPath(),

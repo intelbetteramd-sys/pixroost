@@ -103,6 +103,10 @@ internal class DesktopFolderSources(
         return sources
     }
 
+    /** Read registrations directly, including disconnected roots, without touching worker-owned maps. */
+    suspend fun connectedPaths(): List<Path> = savedFolders().filter { it.status != SourceStatus.DISABLED }
+        .map { configuredPath(LibrarySourceConfigs.decode(it.configJson)) }
+
     private suspend fun savedFolders() = dao.getAll().filter { it.kind == SourceKind.LOCAL_FOLDER }
 
     private suspend fun activate(row: SourceEntity, config: LibrarySourceConfig) {
