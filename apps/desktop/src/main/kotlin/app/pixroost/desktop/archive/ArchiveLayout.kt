@@ -50,7 +50,8 @@ internal class ArchiveLayout private constructor(val kind: Kind, val template: S
                 variables[match.groupValues[1]]?.let { "{$it}" } ?: match.value
             }
             return ArchiveLayout(Kind.CUSTOM, pattern).takeIf {
-                pattern.endsWith("{name}") && pattern.indexOf("{name}") == pattern.lastIndexOf("{name}") &&
+                pattern.length <= TEMPLATE_LIMIT && pattern.endsWith("{name}") &&
+                    pattern.indexOf("{name}") == pattern.lastIndexOf("{name}") &&
                     pattern.split('/').all(::validPart)
             }
         }

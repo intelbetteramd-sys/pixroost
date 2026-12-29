@@ -23,12 +23,29 @@ final class WindowsCloudRoots {
     private static final int PROVIDER_CHARS = 256;
     private static final int KEY_CHARS = 256;
     private static final int PATH_CHARS = 32768;
+    private static final int DRIVE_REMOVABLE = 2;
+    private static final int DRIVE_FIXED = 3;
+    private static final int DRIVE_RAMDISK = 6;
+    private static final int KEY_QUERY_VALUE = 0x0001;
     private static final int KEY_ENUMERATE_SUB_KEYS = 0x0008;
     private static final int RRF_RT_REG_SZ = 0x0002;
     private static final long HKCU = 0xffffffff80000001L;
     private static final String ACCOUNTS = "Software\\Microsoft\\OneDrive\\Accounts";
 
     private WindowsCloudRoots() {}
+
+    static boolean localDrive(Path root) {
+        try (var arena = Arena.ofConfined()) {
+            var kernel = SymbolLookup.libraryLookup("kernel32.dll", arena);
+            var type = function(kernel, "GetDriveTypeW", ADDRESS);
+            int drive = (int) type.invokeExact(arena.allocateFrom(root.toString(), UTF_16LE));
+            return drive == DRIVE_FIXED || drive == DRIVE_REMOVABLE || drive == DRIVE_RAMDISK;
+        } catch (Error error) {
+            throw error;
+        } catch (Throwable unavailable) {
+            return false;
+        }
+    }
 
     static String provider(Path path) {
         try (var arena = Arena.ofConfined()) {
@@ -54,7 +71,7 @@ final class WindowsCloudRoots {
             var close = function(registry, "RegCloseKey", ADDRESS);
             var handle = arena.allocate(ADDRESS);
             int result = (int) open.invokeExact(MemorySegment.ofAddress(HKCU), arena.allocateFrom(ACCOUNTS, UTF_16LE),
-                    0, KEY_ENUMERATE_SUB_KEYS, handle);
+                    0, KEY_ENUMERATE_SUB_KEYS | KEY_QUERY_VALUE, handle);
             if (result == 0) {
                 var key = handle.get(ADDRESS, 0);
                 try {

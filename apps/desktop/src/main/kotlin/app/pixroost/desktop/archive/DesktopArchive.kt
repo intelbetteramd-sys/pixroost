@@ -5,7 +5,7 @@ import app.pixroost.core.result.AppResult
 import app.pixroost.core.result.StorageError
 import app.pixroost.core.result.appCatching
 import app.pixroost.desktop.archive.ArchiveCheck.Ready
-import app.pixroost.sources.folder.data.FolderMediaSource
+import app.pixroost.sources.folder.data.ArchiveDirectoryIdentity
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
@@ -59,7 +59,9 @@ internal class DesktopArchive(
                 val identity = if (current.needsCreation) create(current) else current.identity
                 val settings = ArchiveSettings(choice.path, identity, layout, answer)
                 currentCoroutineContext().ensureActive()
-                store.write(settings)
+                store.write(settings) {
+                    check(ArchiveDirectoryIdentity.inspect(settings.path).id == settings.identity)
+                }
                 settings
             }
         }
@@ -69,11 +71,11 @@ internal class DesktopArchive(
         var parent = choice.anchor
         var identity = choice.identity
         for (part in choice.anchor.relativize(choice.path)) {
-            check(FolderMediaSource.selectedRootIdentity(parent) == identity)
+            check(ArchiveDirectoryIdentity.inspect(parent).id == identity)
             val child = Files.createDirectory(parent.resolve(part))
-            check(FolderMediaSource.selectedRootIdentity(parent) == identity)
+            check(ArchiveDirectoryIdentity.inspect(parent).id == identity)
             parent = child
-            identity = FolderMediaSource.selectedRootIdentity(child)
+            identity = ArchiveDirectoryIdentity.inspect(child).id
         }
         val created = inspector.inspect(choice.path) as Ready
         check(created.identity == identity && !created.needsCreation && created.sameWarnings(choice))

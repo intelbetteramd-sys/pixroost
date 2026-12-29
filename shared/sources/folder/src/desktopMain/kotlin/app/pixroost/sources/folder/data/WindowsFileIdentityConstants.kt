@@ -12,6 +12,12 @@ internal object WindowsFileIdentityConstants {
     const val LAST_WRITE_TIME_OFFSET = 16L
     const val ATTRIBUTES_OFFSET = 32L
     const val REPARSE_POINT = 0x400
+    const val DIRECTORY = 0x10
+    const val FILE_ATTRIBUTE_TAG_INFO = 9
+    const val TAG_INFO_SIZE = 8L
+    const val TAG_OFFSET = 4L
+    const val CLOUD_TAG = 0x9000001Au
+    const val CLOUD_VARIANT = 0x0000F000u
     const val WCHAR_SIZE = 2L
     const val ALIGNMENT = 8L
     const val ERROR_INVALID_FUNCTION = 1

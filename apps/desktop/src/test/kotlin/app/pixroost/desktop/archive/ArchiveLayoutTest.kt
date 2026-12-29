@@ -26,6 +26,7 @@ class ArchiveLayoutTest {
     @Test
     fun `a custom template cannot escape or discard the original name`() {
         val cases = listOf(
+            "{год}/".repeat(73) + "{имя}",
             "", "  ", "../{name}", "x/../{name}", "x\\..\\{имя}", "./{name}", "/{name}", "C:\\{name}",
             "x//{name}", "x./{name}", "\\\\server\\{name}", "NUL.png/{name}", " {name}", "x\n/{name}",
             "{missing}/{name}", "{year}", "{name}/old", "{name}/{name}", "{name}.jpg", "x".repeat(513) + "/{name}",

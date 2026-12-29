@@ -9,7 +9,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNull
 
 class ArchiveCloudsTest {
-    private val home = Files.createTempDirectory("archive-clouds-")
+    private val home = Files.createTempDirectory("archive-clouds-").toRealPath()
     private val linux = home.resolve(".dropbox/info.json")
     private val windows = home.resolve("Local/Dropbox/info.json")
 
@@ -77,6 +77,59 @@ class ArchiveCloudsTest {
     }
 
     @Test
+    fun `Linux resolves linked Dropbox and default roots before matching a missing archive`() {
+        if (home.fileSystem.separator != "/") return
+        val data = Files.createDirectory(home.resolve("data"))
+        val alias = home.resolve("moved")
+        val standard = home.resolve("YandexDisk")
+        try {
+            Files.createSymbolicLink(alias, data.fileName)
+            Files.createDirectories(linux.parent)
+            val root = JsonPrimitive(alias.toString())
+            Files.writeString(linux, """{"personal":{"path":$root}}""")
+            assertEquals(ArchiveCloud.DROPBOX, detect("data/Pixroost"))
+            assertNull(detect("data-copy/Pixroost"))
+
+            Files.delete(linux)
+            val environment = mapOf("OneDrive" to alias.toString())
+            assertEquals(ArchiveCloud.ONEDRIVE, detect("data/Pixroost", environment))
+            assertEquals(ArchiveCloud.ONEDRIVE, detect("data/Pixroost", emptyMap(), listOf(alias.toString())))
+            Files.createSymbolicLink(standard, data)
+            assertEquals(ArchiveCloud.YANDEX, detect("data/Pixroost"))
+        } finally {
+            Files.deleteIfExists(standard)
+            Files.deleteIfExists(alias)
+            Files.delete(data)
+        }
+    }
+
+    @Test
+    fun `Linux excludes network mounts even behind a local link`() {
+        if (home.fileSystem.separator != "/") return
+        val data = Files.createDirectory(home.resolve("remote files"))
+        val link = home.resolve("Dropbox")
+        try {
+            Files.createSymbolicLink(link, data)
+            val mount = data.toString().replace(" ", "\\040")
+            val lines = listOf("device / ext4 rw 0 0", "server:/photos $mount nfs4 rw 0 0")
+            val excluded = ArchiveCloudPaths.excludedMounts(lines)
+            assertEquals(listOf(data), excluded)
+            val paths = ArchiveCloudPaths(home) { path -> excluded.none { path.startsWith(it) } }
+            assertNull(paths.canonical(link))
+        } finally {
+            Files.deleteIfExists(link)
+            Files.delete(data)
+        }
+    }
+
+    @Test
+    fun `UNC roots never reach the drive probe`() {
+        if (home.fileSystem.separator != "\\") return
+        val paths = ArchiveCloudPaths(home) { error("Unexpected drive query") }
+        assertNull(paths.canonical(Path.of("""\\server\share\Dropbox""")))
+    }
+
+    @Test
     fun `Windows checks both Dropbox locations`() {
         Files.createDirectories(windows.parent)
         val root = JsonPrimitive(home.resolve("Moved").toString())
@@ -108,7 +161,7 @@ class ArchiveCloudsTest {
         provider: (Path) -> String? = { null },
     ): ArchiveCloud? = ArchiveClouds.detect(
         home.resolve(relative),
-        home,
+        ArchiveCloudPaths(home) { true },
         windowsEnvironment = environment,
         provider = provider,
         accounts = { accounts },

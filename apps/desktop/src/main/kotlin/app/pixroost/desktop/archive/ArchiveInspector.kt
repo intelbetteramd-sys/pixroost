@@ -5,7 +5,7 @@ import app.pixroost.core.result.appCatching
 import app.pixroost.core.result.getOrNull
 import app.pixroost.desktop.archive.ArchiveCheck.Blocked
 import app.pixroost.desktop.archive.ArchiveCheck.Ready
-import app.pixroost.sources.folder.data.FolderMediaSource
+import app.pixroost.sources.folder.data.ArchiveDirectoryIdentity
 import java.nio.file.Files
 import java.nio.file.LinkOption.NOFOLLOW_LINKS
 import java.nio.file.Path
@@ -17,6 +17,7 @@ internal class ArchiveInspector(
     private val cloud: (Path) -> ArchiveCloud? = ArchiveClouds::detect,
     private val space: (Path) -> Long = { Files.getFileStore(it).usableSpace },
     private val writable: (Path) -> Boolean = Files::isWritable,
+    private val directory: suspend (Path) -> ArchiveDirectoryIdentity = ArchiveDirectoryIdentity.Companion::inspect,
     private val defaultPictures: Path = Path.of(System.getProperty("user.home"), "Pictures", "Pixroost"),
 ) {
     suspend fun inspect(path: Path, expected: String? = null): ArchiveCheck = appCatching({ StorageError() }) {
@@ -36,28 +37,40 @@ internal class ArchiveInspector(
             path == defaultPictures && Files.notExists(path.parent, NOFOLLOW_LINKS) -> path.parent.parent
             else -> path.parent
         }
-        val identity = FolderMediaSource.selectedRootIdentity(anchor)
+        val identity = directory(anchor)
         val actual = anchor.toRealPath()
         val destination = actual.resolve(anchor.relativize(path))
         return when {
             overlaps(destination, profile.toRealPath()) -> Blocked.PRIVATE_STORAGE
-            expected != null && identity != expected -> Blocked.REPLACED
+            intersects(identity, existing, directory(profile)) -> Blocked.PRIVATE_STORAGE
+            expected != null && identity.id != expected -> Blocked.REPLACED
             !Files.isReadable(actual) || !writable(actual) -> Blocked.NOT_WRITABLE
             else -> assess(destination, actual, identity)
         }
     }
 
-    private suspend fun assess(destination: Path, anchor: Path, identity: String): ArchiveCheck {
+    private suspend fun assess(destination: Path, anchor: Path, identity: ArchiveDirectoryIdentity): ArchiveCheck {
         val bytes = space(anchor)
         if (bytes <= 0L) return Blocked.NO_SPACE
         val nonEmpty = destination == anchor && Files.newDirectoryStream(anchor).use { it.iterator().hasNext() }
         val overlaps = sources().any { source ->
-            overlaps(destination, source) || overlaps(destination, canonicalOrOriginal(source))
+            overlaps(destination, source) || overlaps(destination, canonicalOrOriginal(source)) ||
+                appCatching({ StorageError() }) {
+                    intersects(identity, destination == anchor, directory(source))
+                }.getOrNull() == true
         }
-        val detected = cloud(destination)
-        check(FolderMediaSource.selectedRootIdentity(anchor) == identity)
-        return Ready(destination, anchor, identity, bytes, nonEmpty, overlaps, detected)
+        val detected = cloud(destination) ?: ArchiveCloud.OTHER.takeIf { identity.cloud }
+        check(directory(anchor).id == identity.id)
+        return Ready(destination, anchor, identity.id, bytes, nonEmpty, overlaps, detected)
     }
+
+    // Real paths alone cannot distinguish a second mount of the same directory.
+    // For a planned leaf its parent may be a common ancestor of otherwise unrelated folders.
+    private fun intersects(
+        anchor: ArchiveDirectoryIdentity,
+        existing: Boolean,
+        other: ArchiveDirectoryIdentity,
+    ): Boolean = anchor.includes(other) || (existing && other.includes(anchor))
 
     private fun canonicalOrOriginal(path: Path): Path =
         appCatching({ StorageError() }) { path.toRealPath() }.getOrNull() ?: path

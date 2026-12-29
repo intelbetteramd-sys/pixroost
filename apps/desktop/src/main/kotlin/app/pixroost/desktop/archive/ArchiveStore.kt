@@ -1,5 +1,7 @@
 package app.pixroost.desktop.archive
 
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -48,7 +50,7 @@ internal class ArchiveStore(private val directory: Path) {
         return ArchiveSettings(path, json.string("identity"), layout, answer)
     }
 
-    fun write(settings: ArchiveSettings) {
+    suspend fun write(settings: ArchiveSettings, validate: suspend () -> Unit) {
         val bytes = buildJsonObject {
             put("version", VERSION)
             put("path", settings.path.toString())
@@ -73,6 +75,9 @@ internal class ArchiveStore(private val directory: Path) {
                 while (data.hasRemaining()) channel.write(data)
                 channel.force(true)
             }
+            validate()
+            // The atomic move is the commit point. Until then cancellation leaves the old record intact.
+            currentCoroutineContext().ensureActive()
             Files.move(temporary, file, ATOMIC_MOVE, REPLACE_EXISTING)
         } finally {
             // Only our private staging file. Never clean up anything in the chosen archive.

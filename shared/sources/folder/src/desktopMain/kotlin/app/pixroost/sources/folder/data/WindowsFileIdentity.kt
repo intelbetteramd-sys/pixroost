@@ -49,7 +49,11 @@ internal object WindowsFileIdentity {
         FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS),
     )
 
-    fun read(path: Path): String? = Arena.ofConfined().use { arena ->
+    fun read(path: Path): String? = readPath(path, null)
+
+    fun archiveDirectory(path: Path, onCloud: () -> Unit): String? = readPath(path, onCloud)
+
+    private fun readPath(path: Path, onCloud: (() -> Unit)?): String? = Arena.ofConfined().use { arena ->
         val text = path.toAbsolutePath().normalize().toString()
         val extended = when {
             text.startsWith("\\\\?\\") -> text
@@ -76,11 +80,23 @@ internal object WindowsFileIdentity {
         if (handle.address() == -1L || handle.address() == 0L) fail(state.get(ValueLayout.JAVA_INT, errorOffset))
         try {
             val attributes = basicInfo(handle, arena)?.attributes ?: return@use null
-            if (attributes and WindowsFileIdentityConstants.REPARSE_POINT != 0) throw IOException()
+            if (onCloud != null && attributes and WindowsFileIdentityConstants.DIRECTORY == 0) throw IOException()
+            if (attributes and WindowsFileIdentityConstants.REPARSE_POINT != 0) {
+                if (onCloud == null || !cloudDirectory(handle, arena)) throw IOException()
+                onCloud()
+            }
             read(handle, arena)
         } finally {
             closeHandle(handle)
         }
+    }
+
+    private fun cloudDirectory(handle: MemorySegment, arena: Arena): Boolean {
+        val buffer = arena.allocate(WindowsFileIdentityConstants.TAG_INFO_SIZE, WindowsFileIdentityConstants.ALIGNMENT)
+        val state = arena.allocate(stateLayout)
+        if (!query(handle, WindowsFileIdentityConstants.FILE_ATTRIBUTE_TAG_INFO, buffer, state)) return false
+        val tag = buffer.get(ValueLayout.JAVA_INT, WindowsFileIdentityConstants.TAG_OFFSET).toUInt()
+        return ArchiveDirectoryIdentity.cloudTag(tag)
     }
 
     fun closeHandle(handle: MemorySegment) {
