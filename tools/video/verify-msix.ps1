@@ -76,8 +76,21 @@ function Test-Activation($Package) {
             Select-Object -First 1
         if ($window) {
             Write-Host "Activated $aumid with a window (PID $($window.Id))."
-            if (!$window.CloseMainWindow() -or !$window.WaitForExit(15000)) {
-                throw 'Packaged window did not close normally.'
+            # Retain a handle so ExitCode remains available after the Explorer-launched process exits.
+            $null = $window.Handle
+            if (!$window.CloseMainWindow()) { throw 'Packaged window rejected the close request.' }
+            # With a tray, closing the window leaves the library open. Request a full exit from this installation.
+            if (!$window.WaitForExit(3000)) {
+                $window.Refresh()
+                if ($window.MainWindowHandle -ne 0) { throw 'Packaged window did not hide in the tray.' }
+                $command = Start-Process -FilePath $exe -ArgumentList '--quit' -WindowStyle Hidden -PassThru
+                if (!$command.WaitForExit(15000) -or $command.ExitCode -ne 0) {
+                    throw 'Packaged quit command failed.'
+                }
+                Write-Host 'Sent --quit after closing the packaged window.'
+            }
+            if (!$window.WaitForExit(15000) -or $window.ExitCode -ne 0) {
+                throw 'Packaged app did not exit cleanly.'
             }
             return
         }
