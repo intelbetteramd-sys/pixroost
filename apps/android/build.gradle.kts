@@ -21,6 +21,7 @@ android {
 dependencies {
     implementation(project(":shared:app"))
     implementation(project(":shared:core"))
+    implementation(project(":shared:designsystem"))
     implementation(project(":shared:database"))
     implementation(project(":shared:feature:library"))
     implementation(project(":shared:sources:gallery"))

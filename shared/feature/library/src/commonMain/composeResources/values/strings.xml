@@ -49,8 +49,8 @@
     <string name="feed_density_increase">Larger thumbnails</string>
     <string name="feed_density_decrease">Smaller thumbnails</string>
     <string name="feed_reset_filter">Show all photos</string>
-    <string name="feed_limited_access">Only the photos you selected are visible. Add more photos to include them in your feed.</string>
-    <string name="feed_select_more">Select more photos</string>
+    <string name="feed_limited_access">Only part of your gallery is visible. You can change which photos and videos Pixroost can access.</string>
+    <string name="feed_select_more">Change access</string>
     <plurals name="feed_item_count">
         <item quantity="one">%1$d item</item>
         <item quantity="other">%1$d items</item>

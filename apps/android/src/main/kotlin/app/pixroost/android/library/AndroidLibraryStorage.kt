@@ -1,6 +1,7 @@
 package app.pixroost.android.library
 
 import android.app.Application
+import android.content.Context
 import app.pixroost.app.library.LibraryConnections
 import app.pixroost.core.dispatchers.DefaultDispatcherProvider
 import app.pixroost.core.result.AppResult
@@ -19,7 +20,6 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import okio.Path.Companion.toOkioPath
-import java.util.concurrent.atomic.AtomicBoolean
 
 /** Process lifetime. No Activity, screen job or permission launcher is retained here. */
 internal class AndroidLibraryStorage private constructor(
@@ -29,7 +29,10 @@ internal class AndroidLibraryStorage private constructor(
     private val dispatchers = DefaultDispatcherProvider
     private val owner = SupervisorJob()
     private val requests = Channel<Unit>(Channel.CONFLATED)
-    private val connectRequested = AtomicBoolean()
+    private val preferences = application.getSharedPreferences(
+        AndroidLibraryConstants.PERMISSIONS_PREFERENCES,
+        Context.MODE_PRIVATE,
+    )
     val connections = LibraryConnections(database, dispatchers)
     private val gallery = AndroidGallerySource(application, database, connections, dispatchers)
     private val loader = PreviewImageLoader(
@@ -52,10 +55,9 @@ internal class AndroidLibraryStorage private constructor(
                         restored = true
                     }
                     if (GalleryPermissions.canRead(application)) {
-                        if (connectRequested.get()) {
+                        if (preferences.getBoolean(AndroidLibraryConstants.CONNECT_GALLERY_PENDING, false)) {
                             gallery.connect()
-                            // A failed registration must survive until the next explicit refresh.
-                            connectRequested.set(false)
+                            preferences.edit().remove(AndroidLibraryConstants.CONNECT_GALLERY_PENDING).apply()
                         }
                         if (gallery.isConnected) refreshGallery()
                     } else if (gallery.isConnected) {
@@ -69,7 +71,8 @@ internal class AndroidLibraryStorage private constructor(
     }
 
     fun connect() {
-        connectRequested.set(true)
+        // Save intent before the first-run UI can finish. Room registration happens after debounce.
+        preferences.edit().putBoolean(AndroidLibraryConstants.CONNECT_GALLERY_PENDING, true).apply()
         requestRefresh()
     }
 
