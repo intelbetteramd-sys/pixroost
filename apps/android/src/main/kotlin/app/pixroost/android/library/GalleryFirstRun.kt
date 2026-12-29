@@ -5,6 +5,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import app.pixroost.app.ui.firstrun.FirstRunStep
+import app.pixroost.app.ui.firstrun.PartialGalleryAccess
 
 /** Persist navigation only. Permission decisions always come from Android. */
 internal class GalleryFirstRun(private val preferences: SharedPreferences, private val connect: () -> Unit) {
@@ -19,17 +20,20 @@ internal class GalleryFirstRun(private val preferences: SharedPreferences, priva
         },
     )
         private set
+    var partial by mutableStateOf(PartialGalleryAccess.Selected)
+        private set
     var busy by mutableStateOf(false)
         private set
     var error by mutableStateOf(false)
         private set
 
-    fun refresh(readable: Boolean, limited: Boolean, canAsk: Boolean) {
+    fun refresh(readable: Boolean, limited: PartialGalleryAccess?, canAsk: Boolean) {
         if (step == null) return
         busy = false
         val asked = preferences.getBoolean(AndroidLibraryConstants.PERMISSIONS_REQUESTED, false)
         when {
-            limited -> {
+            limited != null -> {
+                partial = limited
                 preferences.edit().putBoolean(AndroidLibraryConstants.FIRST_RUN_STARTED, true).apply()
                 step = FirstRunStep.Limited
             }

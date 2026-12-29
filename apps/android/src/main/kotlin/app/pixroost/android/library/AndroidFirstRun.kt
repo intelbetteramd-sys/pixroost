@@ -29,6 +29,7 @@ internal fun AndroidFirstRun(flow: GalleryFirstRun, step: FirstRunStep, request:
             onPrimary = { flow.primary(request, settings) },
             onSecondary = { flow.secondary(settings) },
             modifier = Modifier.fillMaxSize().background(PixroostTokens.colors.background).safeDrawingPadding(),
+            partial = flow.partial,
             error = flow.error,
             busy = flow.busy,
         )

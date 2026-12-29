@@ -62,17 +62,38 @@ internal object FirstRunExpectedText {
         "You can select individual photos and videos. Only those will appear in the feed."
     }
 
-    fun limitedBody(language: String, canSelect: Boolean): String = if (canSelect) {
-        if (language == "ru") {
-            "В ленту попадут только выбранные вами фото и видео."
-        } else {
-            "Only the photos and videos you selected will appear in the feed."
-        }
-    } else {
-        if (language == "ru") {
-            "Доступ открыт только к одному типу файлов. В ленте будут либо фото, либо видео."
-        } else {
-            "Access is limited to one type of media. The feed will show only photos or only videos."
+    fun limitedBody(language: String, partial: PartialGalleryAccess): String {
+        val ru = language == "ru"
+        return when (partial) {
+            PartialGalleryAccess.Selected -> if (ru) {
+                "В ленту попадут только выбранные вами фото и видео."
+            } else {
+                "Only the photos and videos you selected will appear in the feed."
+            }
+
+            PartialGalleryAccess.Photos -> if (ru) {
+                "В ленте будут все фото. Доступ к видео закрыт."
+            } else {
+                "The feed will show all photos. Videos are not accessible."
+            }
+
+            PartialGalleryAccess.Videos -> if (ru) {
+                "В ленте будут все видео. Доступ к фото закрыт."
+            } else {
+                "The feed will show all videos. Photos are not accessible."
+            }
+
+            PartialGalleryAccess.PhotosAndSelectedVideos -> if (ru) {
+                "В ленте будут все фото и только выбранные видео."
+            } else {
+                "The feed will show all photos and only the videos you selected."
+            }
+
+            PartialGalleryAccess.VideosAndSelectedPhotos -> if (ru) {
+                "В ленте будут все видео и только выбранные фото."
+            } else {
+                "The feed will show all videos and only the photos you selected."
+            }
         }
     }
 }

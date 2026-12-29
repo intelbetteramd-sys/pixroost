@@ -25,6 +25,7 @@ fun FirstRunScreen(
     modifier: Modifier = Modifier,
     error: Boolean = false,
     busy: Boolean = false,
+    partial: PartialGalleryAccess = PartialGalleryAccess.Selected,
 ) {
     Box(modifier.fillMaxSize().testTag("first-run-root"), contentAlignment = Alignment.TopCenter) {
         key(step) {
@@ -35,7 +36,7 @@ fun FirstRunScreen(
                     .padding(horizontal = PixroostSpacing.space24, vertical = PixroostSpacing.space16),
                 verticalArrangement = Arrangement.SpaceBetween,
             ) {
-                FirstRunIntro(step, canSelect, permissionGroup)
+                FirstRunIntro(step, canSelect, permissionGroup, partial)
                 FirstRunActions(step, onPrimary, onSecondary, error, busy)
             }
         }

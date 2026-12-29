@@ -1,6 +1,7 @@
 package app.pixroost.android.library
 
 import android.app.Application
+import android.content.Context
 import androidx.activity.ComponentActivity
 import androidx.activity.viewModels
 import androidx.lifecycle.viewModelScope
@@ -152,6 +153,40 @@ class AndroidLibraryStorageTest {
         next.model.requestRefresh()
         state.first { it.connectedSources == 1 }
         assertEquals(1, opens)
+    }
+
+    @Test
+    fun `unfinished gallery connection survives a new process and waits for permission`() = runBlocking {
+        val app = RuntimeEnvironment.getApplication()
+        val permissions = shadowOf(app)
+        val prefs = app.getSharedPreferences(AndroidLibraryConstants.PERMISSIONS_PREFERENCES, Context.MODE_PRIVATE)
+        val pending = AndroidLibraryConstants.CONNECT_GALLERY_PENDING
+        permissions.grantPermissions(*GalleryPermissions.requested())
+        val first = Fixture()
+        try {
+            val model = first.screen().model
+            val flow = GalleryFirstRun(prefs, model::onPermissionResult)
+            flow.refresh(true, null, false)
+            assertNull(flow.step)
+            assertTrue(prefs.getBoolean(pending, false))
+        } finally {
+            // Deliberately discard the first database to model a kill before the INSERT.
+            first.close()
+        }
+        permissions.denyPermissions(*GalleryPermissions.requested())
+        withProcess {
+            val restored = screen().model
+            assertNull(GalleryFirstRun(prefs, restored::onPermissionResult).step)
+            val state = assertNotNull(restored.runtime).connections.state
+            restored.onResume()
+            assertEquals(0, state.value.connectedSources)
+            assertTrue(prefs.getBoolean(pending, false))
+            permissions.grantPermissions(*GalleryPermissions.requested())
+            restored.onResume()
+            state.first { it.connectedSources == 1 }
+            while (prefs.contains(pending)) kotlinx.coroutines.delay(10)
+            assertEquals(1, opens)
+        }
     }
 
     private fun withProcess(test: suspend Fixture.() -> Unit) = runBlocking {

@@ -65,9 +65,12 @@ class FirstRunScreenTest {
                     FirstRunLayoutAssertions.text(this)
                 }
             }
-            for (step in listOf(FirstRunStep.Access, FirstRunStep.Limited)) {
-                for (canSelect in listOf(false, true)) {
-                    verifyMediaChoice(case, step, canSelect)
+            for (canSelect in listOf(false, true)) verifyMediaChoice(case, canSelect)
+            for (partial in PartialGalleryAccess.entries) {
+                FirstRunTestHost.run(case, FirstRunStep.Limited, partial = partial) {
+                    onNodeWithText(FirstRunExpectedText.limitedBody(language, partial)).assertExists()
+                    FirstRunLayoutAssertions.text(this)
+                    FirstRunTestHost.capture(this, case, "Limited-$partial")
                 }
             }
         }
@@ -101,16 +104,12 @@ class FirstRunScreenTest {
         }
     }
 
-    private fun verifyMediaChoice(case: FirstRunTestCase, step: FirstRunStep, canSelect: Boolean) {
+    private fun verifyMediaChoice(case: FirstRunTestCase, canSelect: Boolean) {
+        val step = FirstRunStep.Access
         val language = case.language
         FirstRunTestHost.run(case, step, canSelect = canSelect) { actions ->
-            if (step == FirstRunStep.Access) {
-                val selection = onNodeWithText(FirstRunExpectedText.selection(language))
-                if (canSelect) selection.assertExists() else selection.assertDoesNotExist()
-            } else {
-                onNodeWithText(FirstRunExpectedText.limitedBody(language, canSelect)).assertExists()
-                onNodeWithText(FirstRunExpectedText.limitedBody(language, !canSelect)).assertDoesNotExist()
-            }
+            val selection = onNodeWithText(FirstRunExpectedText.selection(language))
+            if (canSelect) selection.assertExists() else selection.assertDoesNotExist()
             FirstRunLayoutAssertions.text(this)
             FirstRunTestHost.capture(this, case, "$step-select-$canSelect")
             FirstRunLayoutAssertions.button(this, FirstRunTestConstants.PRIMARY)

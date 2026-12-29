@@ -92,7 +92,7 @@ class MainActivity : ComponentActivity() {
         if (firstRun.step != null) {
             firstRun.refresh(
                 readable = GalleryPermissions.canRead(this),
-                limited = GalleryPermissions.isLimited(this),
+                limited = GalleryPermissions.partial(this),
                 canAsk = GalleryPermissions.requested().any(::shouldShowRequestPermissionRationale),
             )
         }

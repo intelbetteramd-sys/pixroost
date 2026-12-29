@@ -29,9 +29,12 @@
     <string name="first_run_skip">Продолжить без доступа</string>
     <string name="first_run_limited">Видна только часть галереи</string>
     <string name="first_run_selection">В ленту попадут только выбранные вами фото и видео.</string>
-    <string name="first_run_types">Доступ открыт только к одному типу файлов. В ленте будут либо фото, либо видео.</string>
-    <string name="first_run_visible_copies">Копии за пределами выборки не будут видны.</string>
-    <string name="first_run_add_more">Новые снимки можно добавить из ленты кнопкой «Выбрать ещё фото».</string>
+    <string name="first_run_images_only">В ленте будут все фото. Доступ к видео закрыт.</string>
+    <string name="first_run_videos_only">В ленте будут все видео. Доступ к фото закрыт.</string>
+    <string name="first_run_images_and_selection">В ленте будут все фото и только выбранные видео.</string>
+    <string name="first_run_videos_and_selection">В ленте будут все видео и только выбранные фото.</string>
+    <string name="first_run_visible_copies">Файлы без доступа не появятся в ленте.</string>
+    <string name="first_run_add_more">Чтобы изменить выбор, нажмите «Изменить доступ» в ленте.</string>
     <string name="first_run_change">Изменить доступ можно позже в настройках Android.</string>
     <string name="first_run_next">Далее</string>
     <string name="first_run_all">Открыть доступ ко всем</string>

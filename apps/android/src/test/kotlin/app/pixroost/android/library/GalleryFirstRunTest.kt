@@ -3,6 +3,7 @@ package app.pixroost.android.library
 import android.app.Application
 import android.content.Context
 import app.pixroost.app.ui.firstrun.FirstRunStep
+import app.pixroost.app.ui.firstrun.PartialGalleryAccess
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -30,7 +31,7 @@ class GalleryFirstRunTest {
     @Test
     fun welcomeBackAndSkipNeverAskForAccess() {
         val flow = screen()
-        flow.refresh(false, false, false)
+        flow.refresh(false, null, false)
         assertEquals(FirstRunStep.Welcome, flow.step)
         flow.next()
         assertEquals(FirstRunStep.Access, screen().step)
@@ -51,17 +52,17 @@ class GalleryFirstRunTest {
         assertTrue(flow.busy)
         assertEquals(1, requests)
         asked()
-        flow.refresh(false, false, true)
+        flow.refresh(false, null, true)
         assertEquals(FirstRunStep.Denied, flow.step)
         flow.next()
         assertEquals(2, requests)
         val restored = screen()
-        restored.refresh(false, false, false)
+        restored.refresh(false, null, false)
         assertEquals(FirstRunStep.Settings, restored.step)
         assertEquals(0, settings)
         restored.next()
         assertEquals(1, settings)
-        restored.refresh(false, false, false)
+        restored.refresh(false, null, false)
         restored.secondary { settings++ }
         assertNull(screen().step)
         assertEquals(0, connections)
@@ -74,7 +75,7 @@ class GalleryFirstRunTest {
         flow.next()
         asked()
         val restored = screen()
-        restored.refresh(true, true, true)
+        restored.refresh(true, PartialGalleryAccess.Selected, true)
         assertEquals(FirstRunStep.Limited, restored.step)
         restored.next()
         assertEquals(1, requests)
@@ -86,13 +87,13 @@ class GalleryFirstRunTest {
     @Test
     fun returningFromSettingsRechecksPermissionAndConnectsOnce() {
         val flow = screen()
-        flow.refresh(true, true, true)
+        flow.refresh(true, PartialGalleryAccess.Selected, true)
         flow.secondary { settings++ }
         flow.secondary { settings++ }
         assertEquals(1, settings)
         val restored = screen()
-        restored.refresh(true, false, false)
-        restored.refresh(true, false, false)
+        restored.refresh(true, null, false)
+        restored.refresh(true, null, false)
         assertEquals(1, connections)
         assertNull(restored.step)
         assertNull(screen().step)
@@ -110,7 +111,7 @@ class GalleryFirstRunTest {
         assertFalse(flow.error)
         assertEquals(1, requests)
         asked()
-        flow.refresh(true, false, false)
+        flow.refresh(true, null, false)
         assertNull(flow.step)
         assertEquals(1, connections)
         assertNull(screen().step)
@@ -121,12 +122,12 @@ class GalleryFirstRunTest {
         val flow = screen()
         flow.next()
         flow.next()
-        flow.refresh(false, false, false)
+        flow.refresh(false, null, false)
         assertEquals(FirstRunStep.Access, flow.step)
         assertFalse(flow.busy)
-        flow.refresh(true, true, true)
+        flow.refresh(true, PartialGalleryAccess.Selected, true)
         asked()
-        flow.refresh(false, false, true)
+        flow.refresh(false, null, true)
         assertEquals(FirstRunStep.Denied, flow.step)
         assertEquals(0, connections)
     }
@@ -135,7 +136,7 @@ class GalleryFirstRunTest {
     fun earlierGalleryUsersGoDirectlyToTheFeed() {
         asked()
         val flow = screen()
-        flow.refresh(false, false, false)
+        flow.refresh(false, null, false)
         assertNull(flow.step)
         assertEquals(0, requests + connections + settings)
     }

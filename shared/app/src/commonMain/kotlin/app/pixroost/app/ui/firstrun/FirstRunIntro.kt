@@ -23,7 +23,12 @@ import app.pixroost.designsystem.theme.PixroostTokens
 import org.jetbrains.compose.resources.stringResource
 
 @Composable
-internal fun FirstRunIntro(step: FirstRunStep, canSelect: Boolean, permissionGroup: GalleryPermissionGroup) {
+internal fun FirstRunIntro(
+    step: FirstRunStep,
+    canSelect: Boolean,
+    permissionGroup: GalleryPermissionGroup,
+    partial: PartialGalleryAccess,
+) {
     val colors = PixroostTokens.colors
     val typography = PixroostTokens.typography
     val title = when (step) {
@@ -54,7 +59,7 @@ internal fun FirstRunIntro(step: FirstRunStep, canSelect: Boolean, permissionGro
             color = colors.text,
         )
         Text(
-            text = firstRunDescription(step, canSelect),
+            text = firstRunDescription(step, partial),
             style = typography.body,
             color = colors.textSecondary,
         )

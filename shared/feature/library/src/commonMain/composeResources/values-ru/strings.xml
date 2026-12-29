@@ -49,8 +49,8 @@
     <string name="feed_density_increase">Крупнее превью</string>
     <string name="feed_density_decrease">Мельче превью</string>
     <string name="feed_reset_filter">Показать все фото</string>
-    <string name="feed_limited_access">Видны только выбранные вами фото. Добавляйте новые снимки, чтобы видеть их в ленте.</string>
-    <string name="feed_select_more">Выбрать ещё фото</string>
+    <string name="feed_limited_access">Доступна только часть галереи. Вы можете изменить доступ к фото и видео.</string>
+    <string name="feed_select_more">Изменить доступ</string>
     <plurals name="feed_item_count">
         <item quantity="one">%1$d объект</item>
         <item quantity="few">%1$d объекта</item>

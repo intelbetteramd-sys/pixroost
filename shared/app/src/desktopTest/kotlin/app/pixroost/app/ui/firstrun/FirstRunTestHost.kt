@@ -32,6 +32,7 @@ internal object FirstRunTestHost {
         case: FirstRunTestCase,
         step: FirstRunStep,
         canSelect: Boolean = true,
+        partial: PartialGalleryAccess = PartialGalleryAccess.Selected,
         group: GalleryPermissionGroup = GalleryPermissionGroup.PhotosAndVideos,
         error: Boolean = false,
         busy: Boolean = false,
@@ -53,6 +54,7 @@ internal object FirstRunTestHost {
                                 FirstRunScreen(
                                     step = step,
                                     canSelect = canSelect,
+                                    partial = partial,
                                     permissionGroup = group,
                                     onPrimary = { actions.add("primary") },
                                     onSecondary = { actions.add("secondary") },

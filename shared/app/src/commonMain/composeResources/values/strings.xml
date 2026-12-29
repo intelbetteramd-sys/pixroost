@@ -30,9 +30,12 @@
     <string name="first_run_skip">Continue without access</string>
     <string name="first_run_limited">Only part of your gallery is visible</string>
     <string name="first_run_selection">Only the photos and videos you selected will appear in the feed.</string>
-    <string name="first_run_types">Access is limited to one type of media. The feed will show only photos or only videos.</string>
-    <string name="first_run_visible_copies">Copies outside your selection won’t appear.</string>
-    <string name="first_run_add_more">Use “Select more photos” in the feed to add new photos.</string>
+    <string name="first_run_images_only">The feed will show all photos. Videos are not accessible.</string>
+    <string name="first_run_videos_only">The feed will show all videos. Photos are not accessible.</string>
+    <string name="first_run_images_and_selection">The feed will show all photos and only the videos you selected.</string>
+    <string name="first_run_videos_and_selection">The feed will show all videos and only the photos you selected.</string>
+    <string name="first_run_visible_copies">The feed won’t show files Pixroost can’t access.</string>
+    <string name="first_run_add_more">Choose “Change access” in the feed to update your selection.</string>
     <string name="first_run_change">You can change access later in Android settings.</string>
     <string name="first_run_next">Next</string>
     <string name="first_run_all">Allow access to all</string>

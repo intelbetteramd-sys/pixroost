@@ -41,9 +41,7 @@ internal fun FirstRunPoint(body: String, title: String? = null, icon: String = F
         modifier = Modifier.semantics(mergeDescendants = true) {},
         horizontalArrangement = Arrangement.spacedBy(PixroostSpacing.space16),
     ) {
-        val leading = if (title ==
-            null
-        ) {
+        val leading = if (title == null) {
             badge.testTag("first-run-line-icon").alignBy { it.measuredHeight / 2 }
         } else {
             badge
@@ -61,11 +59,8 @@ internal fun FirstRunPoint(body: String, title: String? = null, icon: String = F
             Text(
                 body,
                 modifier = Modifier.testTag("first-run-line-text").alignBy {
-                    (
-                        it.measuredHeight -
-                            (it[LastBaseline] - it[FirstBaseline])
-                        ) /
-                        2
+                    val extraLines = it[LastBaseline] - it[FirstBaseline]
+                    (it.measuredHeight - extraLines) / 2
                 },
                 style = typography.body,
                 color = colors.text,
