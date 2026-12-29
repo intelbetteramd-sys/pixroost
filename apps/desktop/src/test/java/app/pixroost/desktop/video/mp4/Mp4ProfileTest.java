@@ -123,6 +123,14 @@ public class Mp4ProfileTest {
         assertThrows(UnsupportedOperationException.class, () -> Mp4Profile.inspect(new Source(bytes, BLOCK)));
     }
 
+    @Test
+    public void rejectsRotatedTrackRatherThanShowingItSideways() {
+        var bytes = clip(true, true, VIDEO_BYTES);
+        ByteBuffer.wrap(bytes).position(find(bytes, "tkhd") + 44)
+                .putInt(0).putInt(UNITY).putInt(0).putInt(-UNITY).putInt(0);
+        reject(bytes);
+    }
+
     private static byte[] change(String type, int relative, int value) {
         byte[] bytes = clip(true, true, VIDEO_BYTES);
         ByteBuffer.wrap(bytes).putInt(find(bytes, type) + relative, value);

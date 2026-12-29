@@ -24,6 +24,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.v2.runDesktopComposeUiTest
 import androidx.compose.ui.unit.Density
+import app.pixroost.designsystem.theme.PixroostFormFactor
 import app.pixroost.designsystem.theme.PixroostTheme
 import app.pixroost.feature.library.ui.model.LibraryVideoFailure
 import app.pixroost.feature.library.ui.model.LibraryVideoState
@@ -140,7 +141,7 @@ class LibraryVideoLayoutTest {
         var state by mutableStateOf(LibraryVideoState(item, loading = true))
         var retries = 0
         setContent {
-            PixroostTheme {
+            PixroostTheme(formFactor = PixroostFormFactor.Mobile) {
                 LibraryVideoLayout(state, {}, {}, {}, {}, { retries++ }, { Box(it.testTag("frame")) }) {}
             }
         }

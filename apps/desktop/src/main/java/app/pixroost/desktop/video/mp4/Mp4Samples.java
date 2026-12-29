@@ -15,6 +15,9 @@ final class Mp4Samples {
     private final long fixed;
     private final long chunks;
     private long remaining;
+    private long lastSampleMs;
+
+    long lastSampleMs() { return lastSampleMs; }
     private long chunk;
     private long change;
     private long perChunk;
@@ -41,11 +44,12 @@ final class Mp4Samples {
         table.end();
     }
 
-    private static long timing(Mp4Box times, boolean audio, long scale, long duration) {
+    private long timing(Mp4Box times, boolean audio, long scale, long duration) {
         long runs = times.u32();
         require(runs * 8 == times.left());
         long count = 0;
         long ticks = 0;
+        long lastDelta = 0;
         while (times.left() > 0) {
             long samples = times.u32();
             long delta = times.u32();
@@ -57,8 +61,10 @@ final class Mp4Samples {
                 require(delta * MAX_FPS >= scale);
             }
             ticks += samples * delta;
+            lastDelta = delta;
         }
         require(ticks == duration && (audio || count > 1));
+        lastSampleMs = (ticks - lastDelta) * Mp4Constants.MILLIS / scale;
         return count;
     }
 

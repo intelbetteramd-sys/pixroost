@@ -5,11 +5,17 @@ import app.pixroost.database.model.SourceStatus
 import app.pixroost.desktop.library.DesktopLibrarySourcesFixture
 import app.pixroost.desktop.video.DesktopVideo.State
 import app.pixroost.desktop.video.mp4.Mp4Profile
+import app.pixroost.feature.library.ui.model.LibraryVideoFailure
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.datetime.TimeZone
@@ -38,9 +44,66 @@ class VideoFixtureTest {
         val inventory = RuntimeInventory.digest(libraries, jar, runtime)
         println("Pinned synthetic runtime on " + (if (windows) "Windows" else "Linux") + " " + inventory)
         val installation = DecoderInstallation(runtime, jar, libraries, inventory)
+        previewAndReplay(root, installation)
         disableDuringUse(root, installation)
         for (name in listOf("clip.mp4", "silent.mp4", "hd.mp4")) {
             exercise(root, name, installation)
+        }
+    }
+
+    private suspend fun previewAndReplay(root: Path, factory: DecoderFactory) {
+        DesktopLibrarySourcesFixture().use { fixture ->
+            Files.copy(root.resolve("clip.mp4"), fixture.root.resolve("test.mp4"))
+            fixture.withSession {
+                folders.connect(fixture.root)
+                refresh()
+                val original = database.sourceDao().getAll().single()
+                val item = connections.repository.getPage(10, timeZone = TimeZone.UTC).groups.single().items.single()
+                val opened = AtomicInteger()
+                val owner = SupervisorJob()
+                val source = DesktopVideoSource(connections) { input ->
+                    DesktopVideo(input, factory) {
+                        opened.incrementAndGet()
+                        CountingDevice(AtomicInteger())
+                    }
+                }
+                val video = DesktopVideoController(CoroutineScope(owner + Dispatchers.IO), source)
+                try {
+                    video.open(item)
+                    video.pause()
+                    withTimeout(25_000) {
+                        val paused = video.state.first { !it.loading }
+                        assertNull(paused.failure)
+                        assertEquals("test.mp4", paused.fileName)
+                        assertFalse(paused.playing)
+                        assertEquals(0L, paused.positionMs)
+                        val preview = assertNotNull(video.frame.value)
+                        video.seek(assertNotNull(paused.durationMs) - 2000)
+                        video.state.first { !it.loading && it.positionMs > 0 }
+                        assertTrue(assertNotNull(video.frame.value) !== preview)
+                        assertEquals(0, opened.get())
+                        video.toggle()
+                        video.state.first { it.ended }
+                        video.toggle()
+                        video.state.first { it.playing && it.positionMs < 2000 }
+                        assertEquals(2, opened.get())
+                        video.open(item.copy(assetId = Long.MAX_VALUE))
+                        assertNull(video.frame.value)
+                        video.state.first { it.failure == LibraryVideoFailure.MISSING }
+                        video.open(item)
+                        video.state.first { it.aspectRatio != null }
+                        database.sourceDao().update(original.copy(status = SourceStatus.DISABLED))
+                        video.state.first { it.failure == LibraryVideoFailure.MISSING }
+                        assertNull(video.frame.value)
+                        video.retry()
+                        video.state.first { it.failure == LibraryVideoFailure.MISSING }
+                    }
+                    assertTrue(video.close())
+                    assertNull(video.state.value.selectedItem)
+                } finally {
+                    owner.cancelAndJoin()
+                }
+            }
         }
     }
 
@@ -92,6 +155,7 @@ class VideoFixtureTest {
                 val result = video.withVideo(item.assetId) { session ->
                     assertEquals(State.PAUSED, session.snapshot().state())
                     assertNull(session.frame())
+                    if (name == "silent.mp4") verifyPausedSeek(session)
                     println("Opening $name")
                     session.play()
                     playing(session, 350)
@@ -113,11 +177,30 @@ class VideoFixtureTest {
                     Files.move(clip, fixture.privateDirectory.resolve("moved.mp4"))
                     withTimeout(5000) { while (session.snapshot().state() != State.FAILED) delay(10) }
                     assertNull(session.frame())
+                    assertTrue(session.accessLost())
                     assertFalse(session.snapshot().state() == State.PLAYING)
                 }
                 assertIs<AppResult.Success<*>>(result)
             }
         }
+    }
+
+    private suspend fun verifyPausedSeek(session: DesktopVideo) {
+        suspend fun preview(): DesktopVideo.Frame {
+            session.preview()
+            withTimeout(12_000) { while (session.snapshot().state() == State.STARTING) delay(10) }
+            assertEquals(State.PAUSED, session.snapshot().state())
+            return assertNotNull(session.frame())
+        }
+        val first = preview()
+        session.seek(8640)
+        val marker = preview()
+        val row = marker.height() / 2 * marker.pitch()
+        fun white(tenths: Int) = marker.bgra()[row + (marker.width() * tenths / 10) * 4].toUByte().toInt() > 160
+        assertTrue(white(5) && white(9) && !white(1) && !white(3) && !white(7), "Paused seek missed marker 8")
+        session.seek(session.snapshot().durationMs() - 1)
+        assertFalse(preview().bgra().contentEquals(first.bgra()), "End seek returned the opening frame")
+        session.seek(0)
     }
 
     private suspend fun assertSeekMarker(session: DesktopVideo) = withTimeout(4500) {

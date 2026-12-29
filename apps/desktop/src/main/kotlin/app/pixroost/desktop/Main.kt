@@ -27,7 +27,7 @@ fun main() {
     when {
         runtime != null -> runtime.use {
             // Compose must return to the caller so shutdown completes before the JVM exits.
-            application(exitProcessOnExit = false) { DesktopLibraryWindow(runtime, ::exitApplication) }
+            application(exitProcessOnExit = false) { DesktopLibraryWindow(runtime, onClose = ::exitApplication) }
         }
 
         storage is AppResult.Success -> SwingUtilities.invokeAndWait {

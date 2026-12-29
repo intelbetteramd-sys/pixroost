@@ -3,12 +3,15 @@ package app.pixroost.feature.library.ui.component
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.testTag
+import app.pixroost.designsystem.theme.PixroostFormFactor
 import app.pixroost.designsystem.theme.PixroostSpacing
+import app.pixroost.designsystem.theme.PixroostTokens
 import app.pixroost.designsystem.ui.component.TonalButton
 import app.pixroost.feature.library.resources.Res
 import app.pixroost.feature.library.resources.feed_video
@@ -25,8 +28,9 @@ internal fun LibraryVideoHeader(
     close: FocusRequester,
     where: FocusRequester,
 ) {
+    val desktop = PixroostTokens.formFactor == PixroostFormFactor.Desktop
     FlowRow(
-        Modifier.fillMaxWidth(),
+        if (desktop) Modifier.fillMaxWidth().padding(PixroostSpacing.space8) else Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(PixroostSpacing.space12),
         verticalArrangement = Arrangement.spacedBy(PixroostSpacing.space8),
     ) {

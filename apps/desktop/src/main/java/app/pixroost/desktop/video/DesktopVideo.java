@@ -33,6 +33,10 @@ public final class DesktopVideo implements AutoCloseable {
     private long position;
     private long frames;
     private byte[] picture;
+    private boolean accessLost;
+    private long openingFrame = -1;
+
+    synchronized boolean accessLost() { return accessLost; }
 
     public static boolean available() { return DecoderInstallation.forDistribution().isPresent(); }
 
@@ -69,11 +73,16 @@ public final class DesktopVideo implements AutoCloseable {
 
     public synchronized void play() {
         if (state == State.ENDED) position = 0;
-        if (state == State.PAUSED || state == State.ENDED) start();
+        if (state == State.PAUSED || state == State.ENDED) start(false);
     }
 
-    private void start() {
-        current = new Interval(position);
+    /** Read one verified frame for the initial position or a paused seek. Never open an audio device. */
+    public synchronized void preview() {
+        if (state == State.PAUSED && picture == null) start(true);
+    }
+
+    private void start(boolean preview) {
+        current = new Interval(position, preview);
         state = State.STARTING;
         intervals.execute(current);
     }
@@ -81,7 +90,7 @@ public final class DesktopVideo implements AutoCloseable {
     public void pause() {
         Interval old;
         synchronized (this) {
-            if (current == null) return;
+            if (current == null || current.preview) return;
             old = current;
             current = null;
             state = State.PAUSED;
@@ -97,13 +106,13 @@ public final class DesktopVideo implements AutoCloseable {
             old = current;
             current = null;
             picture = null;
-            position = Math.clamp(ms, 0, profile.durationMs() - 1);
+            position = Math.clamp(ms, 0, profile.lastFrameMs());
             state = State.PAUSED;
         }
         if (old != null) {
             old.stop();
             synchronized (this) {
-                if (state == State.PAUSED) start();
+                if (state == State.PAUSED && !old.preview) start(false);
             }
         }
     }
@@ -115,7 +124,7 @@ public final class DesktopVideo implements AutoCloseable {
         try {
             source.validate();
         } catch (Exception failure) {
-            terminate(null, State.FAILED);
+            terminate(null, State.FAILED, true);
         } finally {
             validationStarted = null;
         }
@@ -135,6 +144,10 @@ public final class DesktopVideo implements AutoCloseable {
     }
 
     private void terminate(Interval expected, State result) {
+        terminate(expected, result, false);
+    }
+
+    private void terminate(Interval expected, State result, boolean lost) {
         Interval old;
         synchronized (this) {
             if (terminal()) {
@@ -143,6 +156,7 @@ public final class DesktopVideo implements AutoCloseable {
                 return;
             }
             if (expected != null && current != expected) return;
+            accessLost = lost;
             state = result;
             old = current;
             picture = null;
@@ -179,14 +193,20 @@ public final class DesktopVideo implements AutoCloseable {
 
     private final class Interval implements Runnable {
         private final long offset;
+        private final boolean preview;
         private volatile boolean stopped;
         private Thread starting;
         private volatile DecoderProcess process;
         private volatile PcmOutput pcm;
         private final PlaybackProgress timer = new PlaybackProgress(nanos.getAsLong());
         private volatile boolean receivedFrame;
+        private long firstDelivery;
+        private long firstVisible;
 
-        Interval(long offset) { this.offset = offset; }
+        Interval(long offset, boolean preview) {
+            this.offset = offset;
+            this.preview = preview;
+        }
 
         boolean stalled() {
             return timer.stalled(nanos.getAsLong()) ||
@@ -197,7 +217,7 @@ public final class DesktopVideo implements AutoCloseable {
             try {
                 if (stopped) return;
                 source.validate();
-                if (profile.audio()) {
+                if (!preview && profile.audio()) {
                     synchronized (this) {
                         if (stopped) return;
                         pcm = new PcmOutput(audio, () -> terminate(this, State.FAILED));
@@ -234,13 +254,14 @@ public final class DesktopVideo implements AutoCloseable {
                     current = null;
                 }
             } catch (Exception | LinkageError error) {
-                terminate(this, State.FAILED);
+                terminate(this, State.FAILED, error instanceof java.nio.file.NoSuchFileException ||
+                        error instanceof java.nio.file.AccessDeniedException);
             } finally { stop(); }
         }
 
         private void progress(long ms) {
             synchronized (DesktopVideo.this) {
-                if (current == this) {
+                if (current == this && !preview && !useDisplayClock()) {
                     position = Math.clamp(ms, offset, profile.durationMs());
                     timer.record(position, nanos.getAsLong());
                 }
@@ -248,9 +269,29 @@ public final class DesktopVideo implements AutoCloseable {
         }
 
         private synchronized void samples(byte[] data, long due) throws IOException {
-            if (stopped) return;
+            if (stopped || preview) return;
             if (pcm == null) throw new IOException("Unexpected audio");
             pcm.enqueue(data, due);
+        }
+
+        // VLC 3 may display the initial picture repeatedly during a nonzero start-time seek.
+        // Compare only to the zero-position preview. This is a visual hint, never a trust check.
+        private boolean preroll(byte[] bytes, long now) {
+            if (receivedFrame || (offset == 0 && !preview)) return false;
+            var checksum = new java.util.zip.CRC32C();
+            checksum.update(bytes);
+            if (offset == 0) {
+                openingFrame = checksum.getValue();
+                return false;
+            }
+            if (openingFrame != checksum.getValue()) return false;
+            if (firstDelivery == 0) firstDelivery = now;
+            // Do not wait indefinitely on a static scene.
+            return now - firstDelivery < TimeUnit.MILLISECONDS.toNanos(1500);
+        }
+
+        private boolean useDisplayClock() {
+            return !profile.audio() && offset > 0 && openingFrame != -1;
         }
 
         private void readFrames() {
@@ -259,19 +300,36 @@ public final class DesktopVideo implements AutoCloseable {
                 byte[] next = new byte[pitch() * profile.height()];
                 while (!stopped) {
                     int first = in.read();
-                    if (first < 0) return;
-                    int header = first << 24 | in.readUnsignedByte() << 16 | in.readUnsignedShort();
-                    if (header != FRAME) throw new IOException("Invalid video stream");
-                    in.readFully(next);
+                    if (first < 0) {
+                        if (receivedFrame || firstDelivery == 0 || stopped) return;
+                        // A static scene can reach EOF before the bounded wait expires.
+                    } else {
+                        int header = first << 24 | in.readUnsignedByte() << 16 | in.readUnsignedShort();
+                        if (header != FRAME) throw new IOException("Invalid video stream");
+                        in.readFully(next);
+                    }
                     synchronized (DesktopVideo.this) {
                         if (current != this) return;
+                        long now = nanos.getAsLong();
+                        if (first >= 0 && preroll(next, now)) continue;
+                        if (!receivedFrame) firstVisible = now;
+                        if (!preview && useDisplayClock()) {
+                            position = Math.min(profile.durationMs(), offset + TimeUnit.NANOSECONDS.toMillis(now - firstVisible));
+                            timer.record(position, now);
+                        }
                         var previous = picture;
                         picture = next;
                         frames++;
-                        state = State.PLAYING;
+                        state = preview ? State.PAUSED : State.PLAYING;
                         receivedFrame = true;
-                        next = previous == null ? new byte[next.length] : previous;
+                        if (preview) current = null;
+                        next = previous;
                     }
+                    if (preview) {
+                        stop();
+                        return;
+                    }
+                    if (next == null) next = new byte[pitch() * profile.height()];
                 }
             } catch (Exception failure) { terminate(this, State.FAILED); }
         }

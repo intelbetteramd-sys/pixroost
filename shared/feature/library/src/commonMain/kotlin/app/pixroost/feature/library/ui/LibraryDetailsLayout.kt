@@ -39,6 +39,7 @@ fun LibraryDetailsLayout(
     preview: @Composable (LibraryItem, Modifier) -> Unit,
     modifier: Modifier = Modifier,
     accessError: AppError? = null,
+    videoPlaybackUnavailable: Boolean = false,
     content: @Composable ((LibraryItem) -> Unit, Long?) -> Unit,
 ) {
     val colors = PixroostTokens.colors
@@ -57,7 +58,14 @@ fun LibraryDetailsLayout(
         val remaining = maxWidth - paneWidth - LibraryDetailsConstants.DIVIDER_WIDTH
         val pane = windowWidth > breakpoint && remaining >= LibraryDetailsConstants.MIN_FEED_WIDTH
         val detailsContent: @Composable () -> Unit = {
-            LibraryDetailsContent(state, onClose, onRetry, preview, accessError = accessError)
+            LibraryDetailsContent(
+                state,
+                onClose,
+                onRetry,
+                preview,
+                accessError = accessError,
+                videoPlaybackUnavailable = videoPlaybackUnavailable,
+            )
         }
         Row(Modifier.fillMaxSize()) {
             Box(Modifier.weight(1f).fillMaxHeight()) { content(onOpen, state.selectedItem?.assetId) }
