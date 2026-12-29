@@ -32,23 +32,25 @@ fun main(args: Array<String>) {
     ownership.getOrNull().use { instance ->
         startPixroostKoin(AppPlatform.Desktop)
         val storage = instance?.let {
-            appCatching({ StorageError() }) { DesktopLibraryRuntime.open(desktopLibraryDirectory(it.profile)) }
+            appCatching({ StorageError() }) {
+                val directory = desktopLibraryDirectory(it.profile)
+                val runtime = DesktopLibraryRuntime.open(directory)
+                if (runtime == null) showProfileInUse(it, directory)
+                runtime
+            }
         }
-        if (storage is AppResult.Success && storage.value == null) {
-            showProfileInUse(requireNotNull(instance))
-            return
-        }
+        if (storage is AppResult.Success && storage.value == null) return
 
         // Compose returns first, then the runtime drains Room and releases the profile before the mutex.
         storage?.getOrNull().use { runtime ->
             application(exitProcessOnExit = false) {
-                DisposableEffect(instance) {
-                    val listener = instance?.listenForQuit(::exitApplication)
-                    onDispose { listener?.close() }
-                }
                 if (runtime != null) {
-                    DesktopLibraryWindow(runtime, onClose = ::exitApplication)
+                    DesktopLibraryWindow(runtime, requireNotNull(instance), onExit = ::exitApplication)
                 } else {
+                    DisposableEffect(instance) {
+                        val listener = instance?.listenForQuit(::exitApplication)
+                        onDispose { listener?.close() }
+                    }
                     Window(onCloseRequest = ::exitApplication, title = AppInfo.NAME) {
                         PixroostRoot(feedContent = {
                             Text(ResourceBundle.getBundle("library").getString("storage_error"))

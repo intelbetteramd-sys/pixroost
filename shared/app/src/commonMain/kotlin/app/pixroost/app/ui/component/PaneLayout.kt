@@ -18,6 +18,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import app.pixroost.app.navigation.AppDestination
 import app.pixroost.app.navigation.AppSections
+import app.pixroost.app.ui.PaneFocus
 import app.pixroost.designsystem.theme.PixroostSpacing
 import app.pixroost.designsystem.theme.PixroostTokens
 
@@ -28,6 +29,7 @@ internal fun PaneLayout(
     current: AppDestination,
     onSelect: (AppDestination) -> Unit,
     modifier: Modifier = Modifier,
+    paneFocus: PaneFocus? = null,
     content: @Composable () -> Unit,
 ) {
     val colors = PixroostTokens.colors
@@ -38,12 +40,12 @@ internal fun PaneLayout(
                 .padding(PixroostSpacing.space4),
         ) {
             sections.primary.forEach { destination ->
-                PaneItem(destination, destination == current, onSelect)
+                PaneItem(destination, destination == current, onSelect, paneFocus?.track() ?: Modifier)
             }
             Spacer(Modifier.weight(1f))
             HorizontalDivider(Modifier.padding(horizontal = PixroostSpacing.space8), color = colors.line)
             sections.secondary.forEach { destination ->
-                PaneItem(destination, destination == current, onSelect)
+                PaneItem(destination, destination == current, onSelect, paneFocus?.track() ?: Modifier)
             }
         }
         VerticalDivider(color = colors.line)

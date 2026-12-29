@@ -9,15 +9,24 @@ import javax.swing.Timer
 /** The installer talks to the matching distribution in this Windows session only. */
 internal class DesktopInstance private constructor(val profile: String, private val windows: WindowsInstance?) :
     AutoCloseable {
+    // Keep trailing-lambda calls bound to quit.
+    fun listenForQuit(onQuit: () -> Unit): AutoCloseable = listenForQuit(onQuit, onShow = {})
+
     /** Both Compose and Swing modal dialogs dispatch on the EDT. Never block that thread. */
-    fun listenForQuit(onQuit: () -> Unit): AutoCloseable {
+    fun listenForQuit(onQuit: () -> Unit, onShow: () -> Unit = {}): AutoCloseable {
         if (windows == null) return AutoCloseable {}
         val timer = Timer(POLL_MILLIS, null)
         timer.initialDelay = 0
         timer.addActionListener {
-            if (windows.awaitQuit(0)) {
-                timer.stop()
-                onQuit()
+            when (checkNotNull(windows.awaitSignal(0))) {
+                WindowsInstance.Signal.QUIT -> {
+                    timer.stop()
+                    onQuit()
+                }
+
+                WindowsInstance.Signal.SHOW -> onShow()
+
+                WindowsInstance.Signal.NONE -> Unit
             }
         }
         timer.start()

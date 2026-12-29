@@ -37,7 +37,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 
 /** Owns the feed, directory watchers and storage for the lifetime of the desktop window. */
 internal class DesktopLibraryRuntime private constructor(
-    directory: Path,
+    val directory: Path,
     private val resources: Resources,
     database: PixroostDatabase,
 ) : AutoCloseable {

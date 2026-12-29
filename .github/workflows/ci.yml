@@ -68,6 +68,24 @@ jobs:
       - name: Check and build
         run: ./gradlew check :apps:android:assembleDebug :apps:desktop:createDistributable
 
+      - name: Close the desktop app without a system tray
+        if: runner.os == 'Linux'
+        run: |
+          app="$PWD/apps/desktop/build/compose/binaries/main/app/Pixroost/lib/app"
+          export XDG_DATA_HOME="$(mktemp -d "$RUNNER_TEMP/pixroost-no-tray-XXXXXXXX")"
+          timeout 60s xvfb-run -a java --enable-native-access=ALL-UNNAMED -Dskiko.renderApi=SOFTWARE \
+            "-Dskiko.library.path=$app" "-Dcompose.application.resources.dir=$app/resources" \
+            -cp "$app/*" apps/desktop/src/test/java/app/pixroost/desktop/shell/NoTrayProbe.java
+
+      - name: Upload the isolated desktop window
+        if: runner.os == 'Linux'
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: desktop-no-tray
+          path: desktop-no-tray.png
+          if-no-files-found: error
+          retention-days: 7
+
       # Golden images are recorded on Linux (the screenshots workflow), so they are compared there only.
       - name: Verify screenshots
         if: runner.os == 'Linux'

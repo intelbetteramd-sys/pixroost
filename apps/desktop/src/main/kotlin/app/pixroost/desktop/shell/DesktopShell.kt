@@ -1,0 +1,42 @@
+package app.pixroost.desktop.shell
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+
+/** A hidden window keeps its composition, navigation stack and library runtime. All commands run on the EDT. */
+internal class DesktopShell(private val pauseVideo: () -> Unit, private val exit: () -> Unit) {
+    var visible by mutableStateOf(true)
+        private set
+    var trayAvailable = false
+        private set
+    private var exiting = false
+    var beforeHide: () -> Unit = {}
+    var bringToFront: () -> Unit = {}
+
+    fun onTrayChanged(available: Boolean) {
+        trayAvailable = available
+        if (!available && !visible) show()
+    }
+
+    fun closeWindow() {
+        if (exiting) return
+        if (!trayAvailable) return quit()
+        beforeHide()
+        pauseVideo()
+        visible = false
+    }
+
+    fun show() {
+        if (exiting) return
+        visible = true
+        bringToFront()
+    }
+
+    fun quit() {
+        if (exiting) return
+        exiting = true
+        pauseVideo()
+        exit()
+    }
+}

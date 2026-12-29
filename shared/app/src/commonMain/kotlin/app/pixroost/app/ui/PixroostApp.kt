@@ -44,6 +44,7 @@ fun PixroostApp(
     appBarActions: @Composable (AppDestination) -> Unit = {},
     onEscape: (AppDestination) -> Boolean = { false },
     immersiveFeed: Boolean = false,
+    paneFocus: PaneFocus? = null,
     sectionContent: @Composable (AppDestination) -> Unit = { PlaceholderScreen(it) },
 ) {
     val state = rememberNavigationState(sections)
@@ -102,7 +103,8 @@ fun PixroostApp(
                     content = content,
                 )
 
-                NavigationStyle.Pane -> PaneLayout(sections, current, onSelect, content = content)
+                NavigationStyle.Pane ->
+                    PaneLayout(sections, current, onSelect, paneFocus = paneFocus, content = content)
             }
         }
     }

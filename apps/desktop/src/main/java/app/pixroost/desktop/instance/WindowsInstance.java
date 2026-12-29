@@ -14,7 +14,7 @@ import static java.lang.foreign.ValueLayout.ADDRESS;
 import static java.lang.foreign.ValueLayout.JAVA_INT;
 import static java.nio.charset.StandardCharsets.UTF_16LE;
 
-/** Session-local installer protocol. Only load this class on Windows. */
+/** Session-local launch and installer protocol. Only load this class on Windows. */
 public final class WindowsInstance implements AutoCloseable {
     private static final int ERROR_ALREADY_EXISTS = 183;
     private static final int ERROR_FILE_NOT_FOUND = 2;
@@ -23,14 +23,21 @@ public final class WindowsInstance implements AutoCloseable {
     private static final int WAIT_TIMEOUT = 258;
     private static final String LOCAL = "Local\\";
     private static final String QUIT = ".Quit";
+    private static final String SHOW = ".Show";
+    private static final int SHOW_RETRIES = 20;
+    private static final int RETRY_MILLIS = 10;
+
+    public enum Signal { QUIT, SHOW, NONE }
 
     private final MemorySegment mutex;
     private final MemorySegment quit;
+    private final MemorySegment show;
     private boolean closed;
 
-    private WindowsInstance(MemorySegment mutex, MemorySegment quit) {
+    private WindowsInstance(MemorySegment mutex, MemorySegment quit, MemorySegment show) {
         this.mutex = mutex;
         this.quit = quit;
+        this.show = show;
     }
 
     /** The handle's lifetime, not mutex ownership by a particular thread, marks the active instance. */
@@ -39,21 +46,60 @@ public final class WindowsInstance implements AutoCloseable {
             var state = arena.allocate(STATE);
             var mutex = CREATE_MUTEX.open(state, NULL, 0, arena.allocateFrom(LOCAL + name, UTF_16LE));
             if (error(state) == ERROR_ALREADY_EXISTS) {
-                closeHandle(mutex);
+                // Keep this exact mutex pinned even if the owner exits during delivery.
+                try {
+                    requestShow(arena, state, name);
+                } finally {
+                    closeHandle(mutex);
+                }
                 return null;
             }
-            boolean ready = false;
             try {
-                // A manual-reset event remembers requests arriving before Compose starts listening.
-                var quit = CREATE_EVENT.open(state, NULL, 1, 0, arena.allocateFrom(LOCAL + name + QUIT, UTF_16LE));
-                if (error(state) == ERROR_ALREADY_EXISTS) {
+                var quit = createEvent(arena, state, name + QUIT, true);
+                try {
+                    var show = createEvent(arena, state, name + SHOW, false);
+                    return new WindowsInstance(mutex, quit, show);
+                } catch (IOException | RuntimeException | Error failure) {
                     closeHandle(quit);
-                    throw new IOException("Unexpected existing quit event");
+                    throw failure;
                 }
-                ready = true;
-                return new WindowsInstance(mutex, quit);
-            } finally {
-                if (!ready) closeHandle(mutex);
+            } catch (IOException | RuntimeException | Error failure) {
+                closeHandle(mutex);
+                throw failure;
+            }
+        }
+    }
+
+    private static MemorySegment createEvent(Arena arena, MemorySegment state, String name, boolean manualReset)
+            throws IOException {
+        var event = CREATE_EVENT.open(state, NULL, manualReset ? 1 : 0, 0, arena.allocateFrom(LOCAL + name, UTF_16LE));
+        if (error(state) == ERROR_ALREADY_EXISTS) {
+            closeHandle(event);
+            throw new IOException("Unexpected existing event: " + name);
+        }
+        return event;
+    }
+
+    // Best effort: a missing event can mean startup, shutdown or an older owner.
+    // Never create it on behalf of the owner or fall through to a second application.
+    private static void requestShow(Arena arena, MemorySegment state, String name) throws IOException {
+        var path = arena.allocateFrom(LOCAL + name + SHOW, UTF_16LE);
+        for (int attempt = 0; attempt <= SHOW_RETRIES; attempt++) {
+            var event = (MemorySegment) OPEN_EVENT.call(state, EVENT_MODIFY_STATE, 0, path);
+            if (!event.equals(NULL)) {
+                try {
+                    SET_EVENT.call(state, event);
+                } finally {
+                    closeHandle(event);
+                }
+                return;
+            }
+            if (error(state) != ERROR_FILE_NOT_FOUND || attempt == SHOW_RETRIES) return;
+            try {
+                Thread.sleep(RETRY_MILLIS);
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                return;
             }
         }
     }
@@ -63,14 +109,14 @@ public final class WindowsInstance implements AutoCloseable {
         try (var target = openForQuit(name); var arena = Arena.ofConfined()) {
             if (target == null) return false;
             var state = arena.allocate(STATE);
-            if ((int) SET_EVENT.call(state, target.quit) == 0) throw SET_EVENT.failure(state);
+            if ((int) SET_EVENT.call(state, target.event) == 0) throw SET_EVENT.failure(state);
             return true;
         }
     }
 
     // Pin the mutex before opening the event. Even if the owner exits immediately after SetEvent,
     // a new owner cannot acquire the name until this sender has released the old event.
-    static WindowsInstance openForQuit(String name) throws IOException {
+    static QuitSender openForQuit(String name) throws IOException {
         try (var arena = Arena.ofConfined()) {
             var state = arena.allocate(STATE);
             var mutex = (MemorySegment) OPEN_MUTEX.call(state, SYNCHRONIZE, 0,
@@ -84,21 +130,36 @@ public final class WindowsInstance implements AutoCloseable {
                 var event = OPEN_EVENT.open(state, EVENT_MODIFY_STATE, 0,
                         arena.allocateFrom(LOCAL + name + QUIT, UTF_16LE));
                 ready = true;
-                return new WindowsInstance(mutex, event);
+                return new QuitSender(mutex, event);
             } finally {
                 if (!ready) closeHandle(mutex);
             }
         }
     }
 
-    public synchronized boolean awaitQuit(int timeoutMillis) throws IOException {
+    record QuitSender(MemorySegment mutex, MemorySegment event) implements AutoCloseable {
+        @Override public void close() throws IOException {
+            try {
+                closeHandle(event);
+            } finally {
+                closeHandle(mutex);
+            }
+        }
+    }
+
+    public synchronized Signal awaitSignal(int timeoutMillis) throws IOException {
         if (closed) throw new IllegalStateException("Instance closed");
         if (timeoutMillis < 0) throw new IllegalArgumentException("Expected a bounded wait");
         try (var arena = Arena.ofConfined()) {
             var state = arena.allocate(STATE);
-            return switch ((int) WAIT.call(state, quit, timeoutMillis)) {
-                case 0 -> true;
-                case WAIT_TIMEOUT -> false;
+            // Wait-any selects the lowest signalled index. Quit always wins a tie.
+            var events = arena.allocate(ADDRESS, 2);
+            events.setAtIndex(ADDRESS, 0, quit);
+            events.setAtIndex(ADDRESS, 1, show);
+            return switch ((int) WAIT.call(state, 2, events, 0, timeoutMillis)) {
+                case 0 -> Signal.QUIT;
+                case 1 -> Signal.SHOW;
+                case WAIT_TIMEOUT -> Signal.NONE;
                 default -> throw WAIT.failure(state);
             };
         }
@@ -108,7 +169,11 @@ public final class WindowsInstance implements AutoCloseable {
         if (closed) return;
         closed = true;
         try {
-            closeHandle(quit);
+            try {
+                closeHandle(show);
+            } finally {
+                closeHandle(quit);
+            }
         } finally {
             closeHandle(mutex);
         }
@@ -129,7 +194,7 @@ public final class WindowsInstance implements AutoCloseable {
     private static final Call CREATE_EVENT = bind("CreateEventW", ADDRESS, ADDRESS, JAVA_INT, JAVA_INT, ADDRESS);
     private static final Call OPEN_EVENT = bind("OpenEventW", ADDRESS, JAVA_INT, JAVA_INT, ADDRESS);
     private static final Call SET_EVENT = bind("SetEvent", JAVA_INT, ADDRESS);
-    private static final Call WAIT = bind("WaitForSingleObject", JAVA_INT, ADDRESS, JAVA_INT);
+    private static final Call WAIT = bind("WaitForMultipleObjects", JAVA_INT, JAVA_INT, ADDRESS, JAVA_INT, JAVA_INT);
     private static final Call CLOSE = bind("CloseHandle", JAVA_INT, ADDRESS);
 
     private static int error(MemorySegment state) {
