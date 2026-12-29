@@ -1,7 +1,7 @@
 package app.pixroost.desktop
 
 import androidx.compose.material3.Text
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
 import app.pixroost.app.di.startPixroostKoin
@@ -17,10 +17,9 @@ import app.pixroost.desktop.instance.DesktopInstance
 import app.pixroost.desktop.library.DesktopLibraryRuntime
 import app.pixroost.desktop.library.DesktopLibraryWindow
 import app.pixroost.desktop.library.desktopLibraryDirectory
+import app.pixroost.desktop.library.showProfileInUse
 import app.pixroost.desktop.video.InstalledVideoCheck
 import java.util.ResourceBundle
-import javax.swing.JOptionPane
-import javax.swing.SwingUtilities
 import kotlin.system.exitProcess
 
 fun main(args: Array<String>) {
@@ -35,12 +34,18 @@ fun main(args: Array<String>) {
         val storage = instance?.let {
             appCatching({ StorageError() }) { DesktopLibraryRuntime.open(desktopLibraryDirectory(it.profile)) }
         }
-        if (storage is AppResult.Success && storage.value == null) return@use
+        if (storage is AppResult.Success && storage.value == null) {
+            showProfileInUse(requireNotNull(instance))
+            return
+        }
 
         // Compose returns first, then the runtime drains Room and releases the profile before the mutex.
         storage?.getOrNull().use { runtime ->
             application(exitProcessOnExit = false) {
-                LaunchedEffect(instance) { instance?.listenForQuit(::exitApplication) }
+                DisposableEffect(instance) {
+                    val listener = instance?.listenForQuit(::exitApplication)
+                    onDispose { listener?.close() }
+                }
                 if (runtime != null) {
                     DesktopLibraryWindow(runtime, onClose = ::exitApplication)
                 } else {
@@ -52,12 +57,5 @@ fun main(args: Array<String>) {
                 }
             }
         }
-        return
-    }
-
-    // A different session may hold the profile. Do not retain our session mutex during a modal dialog.
-    SwingUtilities.invokeAndWait {
-        val message = ResourceBundle.getBundle("library").getString("profile_in_use")
-        JOptionPane.showMessageDialog(null, message, AppInfo.NAME, JOptionPane.INFORMATION_MESSAGE)
     }
 }

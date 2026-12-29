@@ -1,13 +1,14 @@
 package app.pixroost.desktop.instance
 
-import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withTimeout
 import java.io.File
 import java.io.IOException
 import java.util.UUID
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 import kotlin.test.fail
 
 class DesktopInstanceTest {
@@ -25,15 +26,16 @@ class DesktopInstanceTest {
     }
 
     @Test
-    fun `quit during startup is delivered when the application starts listening`() = runBlocking {
-        if (File.separatorChar != '\\') return@runBlocking
+    fun `quit during startup is delivered when the application starts listening`() {
+        if (File.separatorChar != '\\') return
         val name = "PixroostTest-${UUID.randomUUID()}"
         val owner = requireNotNull(DesktopInstance.tryAcquire(name))
         owner.use {
             assertEquals(0, DesktopInstance.quitExitCode(arrayOf("--quit")) { name })
-            var requests = 0
-            withTimeout(5_000) { it.listenForQuit { requests++ } }
-            assertEquals(1, requests)
+            val received = CountDownLatch(1)
+            it.listenForQuit(received::countDown).use {
+                assertTrue(received.await(5, TimeUnit.SECONDS))
+            }
             assertNull(DesktopInstance.tryAcquire(name))
         }
         requireNotNull(DesktopInstance.tryAcquire(name)).close()

@@ -44,8 +44,21 @@ public class WindowsInstanceTest {
         try (var collision = WindowsInstance.tryAcquire(name + ".Quit")) {
             assertNotNull(collision);
             assertThrows(IOException.class, () -> WindowsInstance.tryAcquire(name));
-            assertThrows(IOException.class, () -> WindowsInstance.requestQuit(name));
+            assertFalse(WindowsInstance.requestQuit(name));
             assertFalse(collision.awaitQuit(0));
+        }
+        assertFreshOwner(name);
+    }
+
+    @Test public void pendingSenderKeepsOldEventOutOfTheNextInstance() throws Exception {
+        var name = uniqueName();
+        try (var owner = WindowsInstance.tryAcquire(name); var sender = WindowsInstance.openForQuit(name)) {
+            assertNotNull(owner);
+            assertNotNull(sender);
+            assertTrue(WindowsInstance.requestQuit(name));
+            assertTrue(owner.awaitQuit(0));
+            owner.close();
+            assertBusy(name);
         }
         assertFreshOwner(name);
     }

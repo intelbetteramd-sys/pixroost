@@ -60,26 +60,33 @@ public final class WindowsInstance implements AutoCloseable {
 
     /** False means absent. A process starting up with no event yet is a retryable error. */
     public static boolean requestQuit(String name) throws IOException {
+        try (var target = openForQuit(name); var arena = Arena.ofConfined()) {
+            if (target == null) return false;
+            var state = arena.allocate(STATE);
+            if ((int) SET_EVENT.call(state, target.quit) == 0) throw SET_EVENT.failure(state);
+            return true;
+        }
+    }
+
+    // Pin the mutex before opening the event. Even if the owner exits immediately after SetEvent,
+    // a new owner cannot acquire the name until this sender has released the old event.
+    static WindowsInstance openForQuit(String name) throws IOException {
         try (var arena = Arena.ofConfined()) {
             var state = arena.allocate(STATE);
-            var event = (MemorySegment) OPEN_EVENT.call(state, EVENT_MODIFY_STATE, 0,
-                    arena.allocateFrom(LOCAL + name + QUIT, UTF_16LE));
-            if (event.equals(NULL)) {
-                if (error(state) != ERROR_FILE_NOT_FOUND) throw OPEN_EVENT.failure(state);
-                var mutex = (MemorySegment) OPEN_MUTEX.call(state, SYNCHRONIZE, 0,
-                        arena.allocateFrom(LOCAL + name, UTF_16LE));
-                if (mutex.equals(NULL)) {
-                    if (error(state) == ERROR_FILE_NOT_FOUND) return false;
-                    throw OPEN_MUTEX.failure(state);
-                }
-                closeHandle(mutex);
-                throw new IOException("Instance is starting or stopping");
+            var mutex = (MemorySegment) OPEN_MUTEX.call(state, SYNCHRONIZE, 0,
+                    arena.allocateFrom(LOCAL + name, UTF_16LE));
+            if (mutex.equals(NULL)) {
+                if (error(state) == ERROR_FILE_NOT_FOUND) return null;
+                throw OPEN_MUTEX.failure(state);
             }
+            boolean ready = false;
             try {
-                if ((int) SET_EVENT.call(state, event) == 0) throw SET_EVENT.failure(state);
-                return true;
+                var event = OPEN_EVENT.open(state, EVENT_MODIFY_STATE, 0,
+                        arena.allocateFrom(LOCAL + name + QUIT, UTF_16LE));
+                ready = true;
+                return new WindowsInstance(mutex, event);
             } finally {
-                closeHandle(event);
+                if (!ready) closeHandle(mutex);
             }
         }
     }
