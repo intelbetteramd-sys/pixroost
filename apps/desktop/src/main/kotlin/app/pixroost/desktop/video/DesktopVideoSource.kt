@@ -19,7 +19,10 @@ internal class DesktopVideoSource(
     private val connections: LibraryConnections,
     private val create: (FolderVideo) -> DesktopVideo = DesktopVideo::open,
 ) {
-    suspend fun <T> withVideo(assetId: Long, use: suspend (DesktopVideo) -> T): AppResult<T> {
+    suspend fun <T> withVideo(assetId: Long, use: suspend (DesktopVideo) -> T): AppResult<T> =
+        withOriginal(assetId) { session, _ -> use(session) }
+
+    suspend fun <T> withOriginal(assetId: Long, use: suspend (DesktopVideo, String?) -> T): AppResult<T> {
         val candidates = connections.repository.observeFolderVideo(assetId)
         val original = candidates.first()
         val source = original?.let { connections.resolver.resolve(it.ref.sourceId) } as? FolderMediaSource
@@ -38,7 +41,7 @@ internal class DesktopVideoSource(
                         }
                         try {
                             currentCoroutineContext().ensureActive()
-                            use(session)
+                            use(session, original.fileName)
                         } finally {
                             guard.cancel()
                         }

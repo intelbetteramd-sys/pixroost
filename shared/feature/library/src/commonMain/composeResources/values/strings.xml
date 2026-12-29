@@ -140,6 +140,8 @@
     <string name="photo_fit">Fit photo to window</string>
     <string name="photo_zoom_in">Zoom in</string>
     <string name="photo_scale">Zoom %1$s</string>
+    <string name="video_unavailable_desktop">Video playback isn’t available in this desktop version yet.</string>
+    <string name="video_folder_unavailable">Video unavailable. Check the folder connection and read permissions.</string>
     <string name="video_close">Close video</string>
     <string name="video_play">Play</string>
     <string name="video_pause">Pause</string>

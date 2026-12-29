@@ -16,12 +16,14 @@ public final class Mp4Profile {
     private final int height;
     private final boolean audio;
     private final long durationMs;
+    private final long lastFrameMs;
 
     private Mp4Profile(Track video, boolean audio, long durationMs) {
         width = video.width;
         height = video.height;
         this.audio = audio;
         this.durationMs = durationMs;
+        lastFrameMs = video.samples.lastSampleMs();
     }
 
     /** Inspects a borrowed source. The caller retains ownership, including on format rejection. */
@@ -44,6 +46,9 @@ public final class Mp4Profile {
     public boolean audio() {
         return audio;
     }
+
+    // The last millisecond of a clip can fall after its final presentation timestamp.
+    public long lastFrameMs() { return lastFrameMs; }
 
     public long durationMs() {
         return durationMs;

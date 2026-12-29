@@ -11,6 +11,9 @@ import app.pixroost.database.PixroostDatabase
 import app.pixroost.database.applyPixroostDefaults
 import app.pixroost.database.pixroostDatabaseBuilder
 import app.pixroost.desktop.DesktopConstants
+import app.pixroost.desktop.video.DesktopVideo
+import app.pixroost.desktop.video.DesktopVideoController
+import app.pixroost.desktop.video.DesktopVideoSource
 import app.pixroost.feature.library.data.OriginalPhotoLoader
 import app.pixroost.feature.library.data.RepositoryLibraryDetailsDataSource
 import app.pixroost.feature.library.data.RepositoryLibraryFeedDataSource
@@ -52,6 +55,8 @@ internal class DesktopLibraryRuntime private constructor(
     ).also { resources.loader = it }
     val imageLoader get() = loader.imageLoader
     private val originals = OriginalPhotoLoader(connections.resolver, dispatchers.io)
+    val video =
+        DesktopVideoController(workerScope, if (DesktopVideo.available()) DesktopVideoSource(connections) else null)
     val photo = LibraryPhotoController(
         connections.repository::observeOriginal,
         originals::load,
@@ -117,6 +122,7 @@ internal class DesktopLibraryRuntime private constructor(
     }
 
     override fun close() {
+        video.close()
         requests.close()
         resources.close()
     }

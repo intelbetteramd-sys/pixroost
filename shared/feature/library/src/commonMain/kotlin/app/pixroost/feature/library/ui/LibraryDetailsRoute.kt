@@ -13,6 +13,7 @@ fun LibraryDetailsRoute(
     preview: @Composable (LibraryItem, Modifier) -> Unit,
     modifier: Modifier = Modifier,
     accessError: AppError? = null,
+    videoPlaybackUnavailable: Boolean = false,
     content: @Composable ((LibraryItem) -> Unit, Long?) -> Unit,
 ) {
     val state by controller.state.collectAsState()
@@ -24,6 +25,7 @@ fun LibraryDetailsRoute(
         preview,
         modifier,
         accessError,
+        videoPlaybackUnavailable,
         content,
     )
 }

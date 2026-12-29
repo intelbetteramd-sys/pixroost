@@ -12,7 +12,7 @@ import app.pixroost.designsystem.theme.PixroostFormFactor
 import app.pixroost.designsystem.theme.PixroostTokens
 
 @Composable
-internal fun Modifier.controlFocusRing(shape: Shape, visible: Boolean): Modifier {
+fun Modifier.controlFocusRing(shape: Shape, visible: Boolean): Modifier {
     val color = PixroostTokens.colors.focus
     val desktop = PixroostTokens.formFactor == PixroostFormFactor.Desktop
     val width = if (desktop) ButtonConstants.DesktopFocusWidth else ButtonConstants.MobileFocusWidth

@@ -146,6 +146,8 @@
     <string name="photo_fit">Вписать фото в окно</string>
     <string name="photo_zoom_in">Увеличить</string>
     <string name="photo_scale">Масштаб %1$s</string>
+    <string name="video_unavailable_desktop">В этой версии для ПК просмотр видео пока недоступен.</string>
+    <string name="video_folder_unavailable">Видео недоступно. Проверьте подключение папки и права на чтение.</string>
     <string name="video_close">Закрыть видео</string>
     <string name="video_play">Воспроизвести</string>
     <string name="video_pause">Пауза</string>

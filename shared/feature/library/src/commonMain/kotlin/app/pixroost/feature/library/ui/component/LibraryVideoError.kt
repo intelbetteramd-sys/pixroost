@@ -8,6 +8,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextAlign
+import app.pixroost.designsystem.theme.PixroostFormFactor
 import app.pixroost.designsystem.theme.PixroostSpacing
 import app.pixroost.designsystem.theme.PixroostTokens
 import app.pixroost.designsystem.ui.component.TonalButton
@@ -16,6 +17,7 @@ import app.pixroost.feature.library.resources.feed_open_settings
 import app.pixroost.feature.library.resources.feed_retry
 import app.pixroost.feature.library.resources.photo_grant
 import app.pixroost.feature.library.resources.video_access
+import app.pixroost.feature.library.resources.video_folder_unavailable
 import app.pixroost.feature.library.resources.video_metadata
 import app.pixroost.feature.library.resources.video_missing
 import app.pixroost.feature.library.resources.video_playback
@@ -27,9 +29,17 @@ import org.jetbrains.compose.resources.stringResource
 internal fun LibraryVideoError(failure: LibraryVideoFailure, onRetry: () -> Unit) {
     val (message, action) = when (failure) {
         LibraryVideoFailure.ACCESS -> Res.string.video_access to Res.string.feed_open_settings
+
         LibraryVideoFailure.METADATA -> Res.string.video_metadata to Res.string.photo_grant
-        LibraryVideoFailure.MISSING -> Res.string.video_missing to null
+
+        LibraryVideoFailure.MISSING -> if (PixroostTokens.formFactor == PixroostFormFactor.Desktop) {
+            Res.string.video_folder_unavailable to Res.string.feed_retry
+        } else {
+            Res.string.video_missing to null
+        }
+
         LibraryVideoFailure.UNSUPPORTED -> Res.string.video_unsupported to null
+
         LibraryVideoFailure.PLAYBACK -> Res.string.video_playback to Res.string.feed_retry
     }
     Column(
