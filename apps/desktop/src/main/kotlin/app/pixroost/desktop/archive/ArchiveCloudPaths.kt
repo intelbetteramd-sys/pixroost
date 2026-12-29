@@ -7,11 +7,15 @@ import java.nio.file.Path
 import java.nio.file.attribute.BasicFileAttributes
 
 /** Per detection, so drive mappings and mounts are not cached across archive selections. */
-internal class ArchiveCloudPaths(val home: Path, private val local: (Path) -> Boolean) {
+internal class ArchiveCloudPaths(
+    val home: Path,
+    private val mounts: ArchiveMounts = ArchiveMounts.empty,
+    private val local: (Path) -> Boolean,
+) {
     fun canProbe(path: Path): Boolean = path.isAbsolute && !path.toString().startsWith("\\\\") && local(path)
 
     fun contains(root: Path?, target: Path): Boolean =
-        root != null && (target.startsWith(root) || canonical(root)?.let { target.startsWith(it) } == true)
+        root != null && (mounts.contains(root, target) || canonical(root)?.let { mounts.contains(it, target) } == true)
 
     fun canonical(directory: Path): Path? = try {
         if (canProbe(directory)) resolve(directory, ArchiveCloudConstants.MAX_LINKS) else null
@@ -44,7 +48,7 @@ internal class ArchiveCloudPaths(val home: Path, private val local: (Path) -> Bo
             } catch (_: IOException) {
                 listOf(home.root)
             }
-            ArchiveCloudPaths(home) { path -> excluded.none { path.startsWith(it) } }
+            ArchiveCloudPaths(home, ArchiveMounts.system()) { path -> excluded.none { path.startsWith(it) } }
         }
 
         internal fun excludedMounts(lines: List<String>): List<Path> = lines.mapNotNull { line ->

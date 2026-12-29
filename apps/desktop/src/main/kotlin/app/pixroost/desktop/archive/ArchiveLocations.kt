@@ -10,9 +10,6 @@ import java.nio.file.Path
 internal class ArchiveLocations(val candidates: List<Path>, val fallback: Path?) {
     companion object {
         private const val NAME = "Pixroost"
-        private const val DEVICE = 2
-        private const val ROOT = 3
-        private const val MOUNT = 4
 
         fun discover(): ArchiveLocations {
             val home = Path.of(System.getProperty("user.home"))
@@ -47,24 +44,18 @@ internal class ArchiveLocations(val candidates: List<Path>, val fallback: Path?)
 
         /** Check the mount containing the actual destination, including nested and remote mounts. */
         internal fun linuxMounts(pictures: Path, lines: List<String>, internal: (String) -> Boolean): ArchiveLocations {
-            val mounts = lines.mapNotNull { line ->
-                val fields = line.split(' ', limit = MOUNT + 2)
-                if (fields.size <= MOUNT || !fields[MOUNT].startsWith('/')) return@mapNotNull null
-                val mount = Path.of(fields[MOUNT].replace("\\040", " ").replace("\\134", "\\"))
-                mount to (fields[ROOT] == "/" && internal(fields[DEVICE]))
-            }.toMap()
-            fun volume(path: Path) = mounts.keys.filter { path.startsWith(it) }.maxByOrNull { it.nameCount }
-
+            val mounts = ArchiveMounts.parse(lines)
+            val fixed = mounts.roots(internal)
             val preferred = pictures.resolve(NAME)
-            val homeMount = volume(preferred)
-            val candidates = mounts.filterValues { it }.keys.mapNotNull { mount ->
+            val homeMount = mounts.containing(preferred)
+            val candidates = fixed.mapNotNull { mount ->
                 when {
                     mount == homeMount -> preferred
                     pictures.startsWith(mount) -> null
-                    else -> mount.resolve(NAME).takeIf { volume(it) == mount }
+                    else -> mount.resolve(NAME).takeIf { mounts.containing(it) == mount }
                 }
             }
-            return ArchiveLocations(candidates, preferred.takeIf { homeMount != null && mounts[homeMount] == true })
+            return ArchiveLocations(candidates, preferred.takeIf { homeMount in fixed })
         }
 
         private fun internalDevice(id: String): Boolean = appCatching {

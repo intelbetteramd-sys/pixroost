@@ -20,15 +20,16 @@ internal class ArchiveInspector(
     private val directory: suspend (Path) -> ArchiveDirectoryIdentity = ArchiveDirectoryIdentity.Companion::inspect,
     private val defaultPictures: Path = Path.of(System.getProperty("user.home"), "Pictures", "Pixroost"),
 ) {
-    suspend fun inspect(path: Path, expected: String? = null): ArchiveCheck = appCatching({ StorageError() }) {
-        when {
-            !path.isAbsolute || path != path.normalize() || path.parent == null -> Blocked.INVALID_PATH
-            overlaps(path, profile) -> Blocked.PRIVATE_STORAGE
-            else -> checkDirectory(path, expected)
-        }
-    }.getOrNull() ?: Blocked.UNAVAILABLE
+    suspend fun inspect(path: Path, expected: String? = null, mounts: ArchiveMounts? = null): ArchiveCheck =
+        appCatching({ StorageError() }) {
+            when {
+                !path.isAbsolute || path != path.normalize() || path.parent == null -> Blocked.INVALID_PATH
+                overlaps(path, profile) -> Blocked.PRIVATE_STORAGE
+                else -> checkDirectory(path, expected, mounts ?: ArchiveMounts.system())
+            }
+        }.getOrNull() ?: Blocked.UNAVAILABLE
 
-    private suspend fun checkDirectory(path: Path, expected: String?): ArchiveCheck {
+    private suspend fun checkDirectory(path: Path, expected: String?, mounts: ArchiveMounts): ArchiveCheck {
         // Only a new choice may propose a missing leaf. A saved path must never be recreated on restore.
         val existing = !Files.notExists(path, NOFOLLOW_LINKS)
         if (!existing && expected != null) return Blocked.UNAVAILABLE
@@ -41,20 +42,25 @@ internal class ArchiveInspector(
         val actual = anchor.toRealPath()
         val destination = actual.resolve(anchor.relativize(path))
         return when {
-            overlaps(destination, profile.toRealPath()) -> Blocked.PRIVATE_STORAGE
+            mounts.overlaps(destination, profile.toRealPath()) -> Blocked.PRIVATE_STORAGE
             intersects(identity, existing, directory(profile)) -> Blocked.PRIVATE_STORAGE
             expected != null && identity.id != expected -> Blocked.REPLACED
             !Files.isReadable(actual) || !writable(actual) -> Blocked.NOT_WRITABLE
-            else -> assess(destination, actual, identity)
+            else -> assess(destination, actual, identity, mounts)
         }
     }
 
-    private suspend fun assess(destination: Path, anchor: Path, identity: ArchiveDirectoryIdentity): ArchiveCheck {
+    private suspend fun assess(
+        destination: Path,
+        anchor: Path,
+        identity: ArchiveDirectoryIdentity,
+        mounts: ArchiveMounts,
+    ): ArchiveCheck {
         val bytes = space(anchor)
         if (bytes <= 0L) return Blocked.NO_SPACE
         val nonEmpty = destination == anchor && Files.newDirectoryStream(anchor).use { it.iterator().hasNext() }
         val overlaps = sources().any { source ->
-            overlaps(destination, source) || overlaps(destination, canonicalOrOriginal(source)) ||
+            mounts.overlaps(destination, source) || mounts.overlaps(destination, canonicalOrOriginal(source)) ||
                 appCatching({ StorageError() }) {
                     intersects(identity, destination == anchor, directory(source))
                 }.getOrNull() == true

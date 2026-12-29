@@ -59,6 +59,29 @@ class ArchiveCommitTest {
     }
 
     @Test
+    fun `a bind of a nested directory cannot hide the profile or a connected source`() = runBlocking {
+        DesktopLibrarySourcesFixture().use { fixture ->
+            val profile = fixture.privateDirectory
+            val alias = fixture.root
+            val source = Files.createDirectory(profile.resolveSibling("source"))
+            val volume = profile.root
+            fun mountOf(folder: java.nio.file.Path): ArchiveMounts {
+                val hidden = volume.relativize(folder).toString().replace('\\', '/').replace(" ", "\\040")
+                val point = alias.toString().replace('\\', '/').replace(" ", "\\040")
+                val root = volume.toString().replace('\\', '/')
+                return ArchiveMounts.parse(
+                    listOf("1 0 8:1 / $root rw", "2 1 8:1 /$hidden/cache $point rw"),
+                )
+            }
+            val inspector = ArchiveInspector(profile, { listOf(source) }, { null })
+            val proposed = alias.resolve("Archive")
+            assertEquals(ArchiveCheck.Blocked.PRIVATE_STORAGE, inspector.inspect(proposed, mounts = mountOf(profile)))
+            val choice = assertIs<ArchiveCheck.Ready>(inspector.inspect(proposed, mounts = mountOf(source)))
+            assertTrue(choice.overlapsSource)
+        }
+    }
+
+    @Test
     fun `alternative mounts count as the same source even if the spelling differs`() = runBlocking {
         DesktopLibrarySourcesFixture().use { fixture ->
             val root = fixture.root
