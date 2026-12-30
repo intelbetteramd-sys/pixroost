@@ -18,6 +18,7 @@ GitHub Actions. Для **публичных** репозиториев мину�
 
 | Job | Раннер | Что делает |
 |---|---|---|
+| `Repository checks` | Linux | [Проверки репозитория](../process/ai-development.md) и их тесты. Размер изменений и подсказки для ревью видны в журнале |
 | `Build (ubuntu-latest)` | Linux | `./gradlew check` ([проверки кода](../process/conventions.md#проверки-кода), тесты на desktop и Android host, Android lint), debug APK, desktop-приложение; APK — артефакт сборки |
 | `Build (windows-latest)` | Windows | то же на Windows: ловит проблемы путей и окончаний строк |
 | `iOS` | macOS | тесты общего кода на симуляторе, фреймворк `PixroostKit`, сборка приложения из Xcode-проекта для симулятора без подписи |

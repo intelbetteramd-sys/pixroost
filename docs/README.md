@@ -54,6 +54,7 @@
 
 | Документ | О чём |
 |---|---|
+| [Разработка с ИИ](process/ai-development.md) | критерии задачи, проверки и независимое ревью |
 | [Конвенции](process/conventions.md) | ветки, коммиты, PR, версии, стиль кода |
 | [Настройка репозитория](process/repository-setup.md) | что включить в настройках GitHub: защита `main`, безопасность, лейблы, вехи |
 | [Среда разработки](process/dev-environment.md) | что поставить на Windows и Mac, чтобы собирать Android, desktop и iOS |
