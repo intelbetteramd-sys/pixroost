@@ -12,6 +12,26 @@ import kotlin.test.fail
 
 class DesktopShellTest {
     @Test
+    fun `login stays hidden only with a working tray and can always be restored`() {
+        for (tray in listOf(false, true)) {
+            val shell = DesktopShell({}, { fail("Unexpected exit") }, startInTray = true)
+            assertFalse(shell.visible)
+            shell.onTrayChanged(tray)
+            assertEquals(!tray, shell.visible)
+            shell.show()
+            assertTrue(shell.visible)
+        }
+    }
+
+    @Test
+    fun `a tray that disappeared during login cannot leave the user without a window`() {
+        val shell = DesktopShell({}, { fail("Unexpected exit") }, startInTray = true)
+        shell.trayReady = { false }
+        shell.onTrayChanged(true)
+        assertTrue(shell.visible)
+    }
+
+    @Test
     fun `close pauses video and hides only while the tray is available`() {
         val actions = mutableListOf<String>()
         val shell = DesktopShell({ actions.add("pause") }, { actions.add("quit") })

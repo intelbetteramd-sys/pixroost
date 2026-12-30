@@ -42,13 +42,17 @@ public final class WindowsInstance implements AutoCloseable {
 
     /** The handle's lifetime, not mutex ownership by a particular thread, marks the active instance. */
     public static WindowsInstance tryAcquire(String name) throws IOException {
+        return tryAcquire(name, true);
+    }
+
+    public static WindowsInstance tryAcquire(String name, boolean activateExisting) throws IOException {
         try (var arena = Arena.ofConfined()) {
             var state = arena.allocate(STATE);
             var mutex = CREATE_MUTEX.open(state, NULL, 0, arena.allocateFrom(LOCAL + name, UTF_16LE));
             if (error(state) == ERROR_ALREADY_EXISTS) {
                 // Keep this exact mutex pinned even if the owner exits during delivery.
                 try {
-                    requestShow(arena, state, name);
+                    if (activateExisting) requestShow(arena, state, name);
                 } finally {
                     closeHandle(mutex);
                 }
