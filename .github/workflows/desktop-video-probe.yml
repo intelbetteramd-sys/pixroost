@@ -7,6 +7,12 @@ on:
       - 'tools/video/**'
       - 'apps/desktop/build.gradle.kts'
       - 'apps/desktop/src/**/desktop/video/**'
+      # Activation, close-to-tray and installer exit are exercised by verify-msix.ps1.
+      - 'apps/desktop/src/main/**/desktop/Main.kt'
+      - 'apps/desktop/src/main/**/desktop/library/DesktopLibraryWindow.kt'
+      - 'apps/desktop/src/main/**/desktop/instance/**'
+      - 'apps/desktop/src/main/**/desktop/shell/**'
+      - 'apps/desktop/src/main/**/desktop/startup/**'
   workflow_dispatch:
 
 permissions:
