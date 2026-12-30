@@ -14,6 +14,7 @@ import app.pixroost.desktop.DesktopConstants
 import app.pixroost.desktop.archive.ArchiveInspector
 import app.pixroost.desktop.archive.ArchiveStore
 import app.pixroost.desktop.archive.DesktopArchive
+import app.pixroost.desktop.startup.StartupInstallation
 import app.pixroost.desktop.video.DesktopVideo
 import app.pixroost.desktop.video.DesktopVideoController
 import app.pixroost.desktop.video.DesktopVideoSource
@@ -50,6 +51,7 @@ internal class DesktopLibraryRuntime private constructor(
     val connections = LibraryConnections(database, dispatchers)
     private val folders =
         DesktopFolderSources(database, connections, dispatchers, directory.toAbsolutePath().normalize())
+    val startup by lazy { StartupInstallation.current(directory) }
     val archive = DesktopArchive(
         ArchiveStore(directory),
         ArchiveInspector(directory, folders::connectedPaths),

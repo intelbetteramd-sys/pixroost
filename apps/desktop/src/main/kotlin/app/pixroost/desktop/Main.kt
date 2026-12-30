@@ -44,9 +44,15 @@ fun main(args: Array<String>) {
 
         // Compose returns first, then the runtime drains Room and releases the profile before the mutex.
         storage?.getOrNull().use { runtime ->
+            val login = runtime?.startup?.startInTray(args) == true
             application(exitProcessOnExit = false) {
                 if (runtime != null) {
-                    DesktopLibraryWindow(runtime, requireNotNull(instance), onExit = ::exitApplication)
+                    DesktopLibraryWindow(
+                        runtime,
+                        requireNotNull(instance),
+                        startInTray = login,
+                        onExit = ::exitApplication,
+                    )
                 } else {
                     val state = rememberWindowState()
                     val quit = ::exitApplication

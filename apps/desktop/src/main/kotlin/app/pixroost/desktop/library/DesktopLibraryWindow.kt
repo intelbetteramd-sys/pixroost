@@ -23,10 +23,11 @@ internal fun DesktopLibraryWindow(
     runtime: DesktopLibraryRuntime,
     instance: DesktopInstance,
     video: DesktopVideoController = runtime.video,
+    startInTray: Boolean = false,
     onExit: () -> Unit,
 ) {
     val state = rememberWindowState()
-    val shell = remember(runtime, video) { DesktopShell(video::pause, onExit) }
+    val shell = remember(runtime, video) { DesktopShell(video::pause, onExit, startInTray) }
     DisposableEffect(shell, instance) {
         val listener = instance.listenForQuit(shell::quit, shell::show)
         val linux = if (LinuxWindowRequests.supported) {
@@ -38,6 +39,7 @@ internal fun DesktopLibraryWindow(
             null
         }
         val tray = if (!LinuxWindowRequests.supported || linux != null) DesktopTray.install(shell) else null
+        if (tray == null) shell.onTrayChanged(false)
         onDispose {
             listener.close()
             tray?.close()

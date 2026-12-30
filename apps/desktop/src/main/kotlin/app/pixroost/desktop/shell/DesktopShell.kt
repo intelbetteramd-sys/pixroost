@@ -5,8 +5,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 
 /** A hidden window keeps its composition, navigation stack and library runtime. All commands run on the EDT. */
-internal class DesktopShell(private val pauseVideo: () -> Unit, private val exit: () -> Unit) {
-    var visible by mutableStateOf(true)
+internal class DesktopShell(
+    private val pauseVideo: () -> Unit,
+    private val exit: () -> Unit,
+    startInTray: Boolean = false,
+) {
+    var visible by mutableStateOf(!startInTray)
         private set
     private var trayAvailable = false
     var trayReady: () -> Boolean = { true }
@@ -16,7 +20,7 @@ internal class DesktopShell(private val pauseVideo: () -> Unit, private val exit
 
     fun onTrayChanged(available: Boolean) {
         trayAvailable = available
-        if (!available && !visible) show()
+        if (!visible && (!available || !trayReady())) show()
     }
 
     fun closeWindow() {
