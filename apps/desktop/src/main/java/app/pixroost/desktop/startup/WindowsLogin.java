@@ -30,6 +30,14 @@ final class WindowsLogin {
 
     private WindowsLogin() {}
 
+    /** Use the machine installation root, independent of the caller’s environment. */
+    static Path programFiles() throws IOException {
+        var machine = MemorySegment.ofAddress(0xffffffff80000002L);
+        String configured = readString(machine, "Software\\Microsoft\\Windows\\CurrentVersion", "ProgramFilesDir");
+        if (configured == null || !Path.of(configured).isAbsolute()) throw new IOException("Missing Program Files");
+        return Path.of(configured).toRealPath();
+    }
+
     static boolean packaged() {
         try (var arena = Arena.ofConfined()) {
             var kernel = SymbolLookup.libraryLookup("kernel32.dll", arena);
@@ -48,13 +56,17 @@ final class WindowsLogin {
     }
 
     static String read() throws IOException {
+        return readString(HKCU, RUN, NAME);
+    }
+
+    private static String readString(MemorySegment root, String path, String name) throws IOException {
         try (var arena = Arena.ofConfined()) {
             var get = function(registry(arena), "RegGetValueW", ADDRESS, ADDRESS, ADDRESS, JAVA_INT,
                     ADDRESS, ADDRESS, ADDRESS);
             var data = arena.allocate(JAVA_CHAR, BUFFER_CHARS);
             var size = arena.allocateFrom(JAVA_INT, (int) data.byteSize());
-            int status = (int) get.invokeExact(HKCU, arena.allocateFrom(RUN, UTF_16LE),
-                    arena.allocateFrom(NAME, UTF_16LE), RRF_RT_REG_SZ | RRF_NOEXPAND, NULL, data, size);
+            int status = (int) get.invokeExact(root, arena.allocateFrom(path, UTF_16LE),
+                    arena.allocateFrom(name, UTF_16LE), RRF_RT_REG_SZ | RRF_NOEXPAND, NULL, data, size);
             if (status == ERROR_FILE_NOT_FOUND) return null;
             if (status != 0) throw new IOException("RegGetValueW: " + status);
             int bytes = size.get(JAVA_INT, 0);

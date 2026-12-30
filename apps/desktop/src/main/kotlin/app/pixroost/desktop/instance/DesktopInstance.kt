@@ -46,9 +46,11 @@ internal class DesktopInstance private constructor(val profile: String, private 
 
         private fun profile(): String = if (DesktopVideo.trial()) "PixroostVideoCheck" else "Pixroost"
 
-        fun tryAcquire(name: String = profile()): DesktopInstance? {
+        fun tryAcquire(name: String = profile()): DesktopInstance? = tryAcquire(name, activateExisting = true)
+
+        fun tryAcquire(name: String = profile(), activateExisting: Boolean): DesktopInstance? {
             if (!isWindows) return DesktopInstance(name, null)
-            return WindowsInstance.tryAcquire(name)?.let { DesktopInstance(name, it) }
+            return WindowsInstance.tryAcquire(name, activateExisting)?.let { DesktopInstance(name, it) }
         }
 
         /** Null means an ordinary app launch. Never fall through to startup for a malformed quit. */

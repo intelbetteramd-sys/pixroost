@@ -27,7 +27,7 @@ internal object StartupInstallation {
     }
 
     private fun installedLauncher(): Path? {
-        val programFiles = Path.of(checkNotNull(System.getenv("ProgramFiles"))).toRealPath()
+        val programFiles = WindowsLogin.programFiles()
         val launcher = Path.of(ProcessHandle.current().info().command().orElseThrow()).toRealPath()
         val location = StartupInstallation::class.java.protectionDomain.codeSource.location
         val jar = Path.of(location.toURI()).toRealPath()

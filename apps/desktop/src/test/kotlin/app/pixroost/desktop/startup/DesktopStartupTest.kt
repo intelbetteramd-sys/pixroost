@@ -115,6 +115,16 @@ class DesktopStartupTest {
     }
 
     @Test
+    fun `a copied distribution in a temporary directory does not qualify as installed`() {
+        if (java.io.File.separatorChar != '\\') return
+        val machineRoot = WindowsLogin.programFiles()
+        val copy = fixture.root.resolve("Pixroost")
+        assertFalse(
+            StartupInstallation.matches(machineRoot, copy.resolve("Pixroost.exe"), copy.resolve("app/desktop.jar")),
+        )
+    }
+
+    @Test
     fun `invalid paths and oversized commands are unavailable`() {
         assertFalse(service(Path.of("Pixroost.exe")).available)
         assertFalse(service(fixture.root.resolve("x".repeat(260))).available)

@@ -28,6 +28,18 @@ class DesktopInstanceTest {
     }
 
     @Test
+    fun `a delayed login launch never opens an existing window but manual launch still does`() {
+        if (File.separatorChar != '\\') return
+        val name = "PixroostTest-${UUID.randomUUID()}"
+        requireNotNull(WindowsInstance.tryAcquire(name)).use { owner ->
+            assertNull(DesktopInstance.tryAcquire(name, activateExisting = false))
+            assertEquals(WindowsInstance.Signal.NONE, owner.awaitSignal(0))
+            assertNull(DesktopInstance.tryAcquire(name))
+            assertEquals(WindowsInstance.Signal.SHOW, owner.awaitSignal(0))
+        }
+    }
+
+    @Test
     fun `second launch reaches onShow on the EDT and leaves the listener active`() {
         if (File.separatorChar != '\\') return
         val name = "PixroostTest-${UUID.randomUUID()}"

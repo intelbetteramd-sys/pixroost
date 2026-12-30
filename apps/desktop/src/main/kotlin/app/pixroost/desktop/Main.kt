@@ -19,6 +19,7 @@ import app.pixroost.desktop.library.DesktopLibraryRuntime
 import app.pixroost.desktop.library.DesktopLibraryWindow
 import app.pixroost.desktop.library.desktopLibraryDirectory
 import app.pixroost.desktop.library.showProfileInUse
+import app.pixroost.desktop.startup.StartupConstants
 import app.pixroost.desktop.video.InstalledVideoCheck
 import java.util.ResourceBundle
 import kotlin.system.exitProcess
@@ -27,7 +28,8 @@ fun main(args: Array<String>) {
     if (args.singleOrNull() == "--check-video-installation") exitProcess(InstalledVideoCheck.run())
     DesktopInstance.quitExitCode(args)?.let { exitProcess(it) }
     AppLogging.install(AppLogging.severityFrom(System.getProperty(DesktopConstants.LOG_LEVEL_PROPERTY)))
-    val ownership = appCatching({ StorageError() }) { DesktopInstance.tryAcquire() }
+    val autoLaunch = args.singleOrNull() == StartupConstants.ARGUMENT
+    val ownership = appCatching({ StorageError() }) { DesktopInstance.tryAcquire(activateExisting = !autoLaunch) }
     if (ownership is AppResult.Success && ownership.value == null) return
 
     ownership.getOrNull().use { instance ->
@@ -44,7 +46,7 @@ fun main(args: Array<String>) {
 
         // Compose returns first, then the runtime drains Room and releases the profile before the mutex.
         storage?.getOrNull().use { runtime ->
-            val login = runtime?.startup?.startInTray(args) == true
+            val login = autoLaunch && runtime?.startup?.startInTray(args) == true
             application(exitProcessOnExit = false) {
                 if (runtime != null) {
                     DesktopLibraryWindow(
