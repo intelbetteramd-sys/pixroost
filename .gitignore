@@ -43,6 +43,7 @@ Pods/
 *.keystore
 *.p8
 *.p12
+*.pfx
 *.mobileprovision
 *.provisionprofile
 google-services.json
@@ -58,6 +59,10 @@ website/.astro/
 .DS_Store
 Thumbs.db
 desktop.ini
+
+# ---------- Local agent state ----------
+/.claude/notes/
+/.codex/
 
 # ---------- Logs ----------
 *.log

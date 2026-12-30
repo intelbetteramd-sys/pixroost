@@ -73,6 +73,7 @@
     - Allowed merge methods: **Squash**
   - ☑ **Require status checks to pass** → *Add checks* → `Conventional Commits`, `Build (ubuntu-latest)`,
     `Build (windows-latest)`, `iOS` (проверки появляются в списке после первого запуска в PR).
+    В `Build (ubuntu-latest)` перед Gradle выполняется `Repository checks`. Ошибка этого шага блокирует обязательную сборку.
   - ☑ **Block force pushes**
 - [ ] **Не включать** (оставить выключенными):
   - ☐ **Restrict updates** — ⚠️ заблокирует вообще любые изменения `main`, включая слияние PR;

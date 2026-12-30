@@ -1,4 +1,9 @@
+from pathlib import Path
+import tempfile
 import unittest
+from unittest.mock import patch
+
+import check
 
 from check import changes, missing_links, private, report
 
@@ -31,3 +36,18 @@ class PreflightTest(unittest.TestCase):
         notes = "\n".join(report(diff))
         self.assertIn("visual-review.md", notes)
         self.assertIn("ADR 0011", notes)
+
+
+    def test_partial_staging_uses_only_indexed_version_of_guide(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(check, "ROOT", Path(tmp)):
+            check.git("init", "--quiet")
+            for name in check.GUIDES:
+                guide = Path(tmp, name)
+                guide.parent.mkdir(parents=True, exist_ok=True)
+                guide.write_text("ok", encoding="utf-8")
+            check.git("add", ".")
+            guide.write_text("[Missing](gone.md)", encoding="utf-8")
+            self.assertEqual([], list(check.index_errors()))
+            check.git("add", ".")
+            guide.write_text("ok", encoding="utf-8")
+            self.assertIn("gone.md", next(check.index_errors()))

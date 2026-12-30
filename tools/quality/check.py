@@ -80,6 +80,24 @@ def report(diff):
         yield "ADVICE: review file preservation, cancellation and storage boundaries against ADR 0011."
 
 
+def index_errors():
+    tracked = {}
+    for entry in git("ls-files", "--stage", "-z").split("\0"):
+        if entry:
+            metadata, path = entry.split("\t", 1)
+            mode, _, stage = metadata.split()
+            tracked[path] = mode if stage == "0" else "conflict"
+    for path in sorted(tracked):
+        if private(path):
+            yield "Private filename in Git index: " + json.dumps(path)
+    for guide in GUIDES:
+        if tracked.get(guide) not in {"100644", "100755"}:
+            yield "Missing or non-regular project guide: " + guide
+            continue
+        for target in missing_links(guide, git("show", ":" + guide), tracked):
+            yield "Broken path in " + guide + ": " + json.dumps(target)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--base", default="origin/main", help="base revision, normally a merge base")
@@ -87,22 +105,13 @@ def main():
     args = parser.parse_args()
     revisions = [git("rev-parse", "--verify", "--end-of-options", ref + "^{commit}").strip()
                  for ref in (args.base, args.head) if ref]
+    if not args.head:
+        revisions.insert(0, "--cached")
     diff = list(changes(git("diff", "--no-ext-diff", "--no-textconv", "--numstat", "-z", "-M", *revisions, "--")))
     print(*report(diff), sep="\n")
-    if not args.head and git("ls-files", "-z", "--others", "--exclude-standard"):
-        print("ADVICE: untracked files excluded. Stage intended files and repeat before committing.")
-    tracked = set(git("ls-files", "-z").split("\0"))
-    errors = []
-    for path in sorted(tracked):
-        if private(path):
-            errors.append("Private filename in Git index: " + json.dumps(path))
-    for guide in GUIDES:
-        file = ROOT / guide
-        if guide not in tracked or not file.is_file() or file.is_symlink():
-            errors.append("Missing project guide: " + guide)
-            continue
-        for target in missing_links(guide, file.read_text("utf-8"), tracked):
-            errors.append("Broken path in " + guide + ": " + json.dumps(target))
+    if not args.head and (git("ls-files", "-z", "--others", "--exclude-standard") or git("diff", "--name-only")):
+        print("ADVICE: unstaged or untracked files excluded. Stage intended files and repeat before committing.")
+    errors = list(index_errors())
     for error in errors:
         print("ERROR: " + error, file=sys.stderr)
     return int(bool(errors))
