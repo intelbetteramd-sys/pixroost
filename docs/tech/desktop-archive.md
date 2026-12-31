@@ -2,7 +2,7 @@
 
 [Шаг 3.14](../development-plan.md), [#192](https://github.com/intelbetteramd-sys/pixroost/issues/192).
 Логика для [W-Archive](../design/mockups/first-run.html#w-archive) доступна через
-`DesktopLibraryRuntime.archive`. Первый запуск подключит её к экрану в
+`DesktopLibraryRuntime.archive`. [Мастер настройки](desktop-first-run.md) использует её в
 [#194](https://github.com/intelbetteramd-sys/pixroost/issues/194). Открытие ленты само по себе
 не перебирает диски и не создаёт архив.
 

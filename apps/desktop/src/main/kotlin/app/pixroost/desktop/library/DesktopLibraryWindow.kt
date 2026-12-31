@@ -8,15 +8,19 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.rememberWindowState
 import app.pixroost.app.ui.PaneFocus
-import app.pixroost.app.ui.PixroostRoot
 import app.pixroost.core.AppInfo
+import app.pixroost.designsystem.theme.PixroostFormFactor
+import app.pixroost.designsystem.theme.PixroostTheme
+import app.pixroost.desktop.firstrun.SetupStep
+import app.pixroost.desktop.firstrun.ui.SetupScreen
+import app.pixroost.desktop.firstrun.ui.chooseSetupDirectory
 import app.pixroost.desktop.instance.DesktopInstance
 import app.pixroost.desktop.shell.DesktopShell
 import app.pixroost.desktop.shell.DesktopTray
 import app.pixroost.desktop.shell.DesktopWindowFocus
 import app.pixroost.desktop.shell.LinuxWindowRequests
 import app.pixroost.desktop.video.DesktopVideoController
-import app.pixroost.feature.library.ui.closeIfOpen
+import java.util.ResourceBundle
 
 @Composable
 internal fun DesktopLibraryWindow(
@@ -46,9 +50,9 @@ internal fun DesktopLibraryWindow(
             linux?.close()
         }
     }
-    Window(onCloseRequest = shell::closeWindow, title = AppInfo.NAME, visible = shell.visible, state = state) {
-        val photo by runtime.photo.state.collectAsState()
-        val videoState by video.state.collectAsState()
+    val setup by runtime.setup.state.collectAsState()
+    val title = if (setup.step == SetupStep.Feed) AppInfo.NAME else ResourceBundle.getBundle("setup").getString("title")
+    Window(onCloseRequest = shell::closeWindow, title = title, visible = shell.visible, state = state) {
         val paneFocus = remember { PaneFocus() }
         DisposableEffect(window, shell) {
             val focus = DesktopWindowFocus(window, shell, paneFocus, runtime::onWindowFocus, video::pause) {
@@ -56,11 +60,12 @@ internal fun DesktopLibraryWindow(
             }
             onDispose { focus.close() }
         }
-        PixroostRoot(
-            paneFocus = paneFocus,
-            feedImmersive = photo.selectedItem != null || videoState.selectedItem != null,
-            feedContent = { DesktopLibraryFeed(runtime, video) { runtime.chooser.show(window) } },
-            feedEscape = { runtime.details.closeIfOpen() || video.close() || runtime.photo.closeIfOpen() },
-        )
+        if (setup.step == SetupStep.Feed) {
+            DesktopLibraryContent(runtime, video, window, paneFocus)
+        } else {
+            PixroostTheme(formFactor = PixroostFormFactor.Desktop) {
+                SetupScreen(setup, runtime.setup, shell.trayAvailable, picker = { chooseSetupDirectory(window) })
+            }
+        }
     }
 }

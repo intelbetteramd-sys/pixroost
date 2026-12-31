@@ -14,6 +14,7 @@ import app.pixroost.core.result.AppResult
 import app.pixroost.core.result.StorageError
 import app.pixroost.core.result.appCatching
 import app.pixroost.core.result.getOrNull
+import app.pixroost.desktop.firstrun.SetupStep
 import app.pixroost.desktop.instance.DesktopInstance
 import app.pixroost.desktop.library.DesktopLibraryRuntime
 import app.pixroost.desktop.library.DesktopLibraryWindow
@@ -46,7 +47,7 @@ fun main(args: Array<String>) {
 
         // Compose returns first, then the runtime drains Room and releases the profile before the mutex.
         storage?.getOrNull().use { runtime ->
-            val login = autoLaunch && runtime?.startup?.startInTray(args) == true
+            val login = autoLaunch && runtime?.initialStep == SetupStep.Feed && runtime.startup.startInTray(args)
             application(exitProcessOnExit = false) {
                 if (runtime != null) {
                     DesktopLibraryWindow(
