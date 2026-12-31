@@ -23,6 +23,7 @@ internal class DesktopFolderSources(
     private val connections: LibraryConnections,
     private val dispatchers: DispatcherProvider,
     private val privateDirectory: Path,
+    private val savedIdentity: suspend (Path) -> String = FolderMediaSource.Companion::selectedRootIdentity,
 ) {
     private val dao = database.sourceDao()
     private val active = mutableMapOf<Long, FolderMediaSource>()
@@ -43,6 +44,9 @@ internal class DesktopFolderSources(
     }
 
     class Selection(val root: Path, val identity: String) {
+        suspend fun available(read: suspend (Path) -> String = FolderMediaSource.Companion::selectedRootIdentity) =
+            appCatching({ StorageError() }) { read(root) }.getOrNull() == identity
+
         constructor(config: LibrarySourceConfig) : this(
             Path.of(checkNotNull(config.path)).normalize(),
             config.rootIdentity.orEmpty().ifBlank { "" },
@@ -54,6 +58,16 @@ internal class DesktopFolderSources(
     private class Registration(val row: SourceEntity) {
         val config = LibrarySourceConfigs.decode(row.configJson)
         val selection = Selection(config)
+
+        suspend fun reusable(root: Path, read: suspend (Path) -> String) =
+            row.status != SourceStatus.DISABLED && (selection.root == root || selection.available(read))
+
+        fun updated(root: Path, encoded: String): SourceEntity {
+            val status = if (row.status == SourceStatus.DISABLED) SourceStatus.OK else row.status
+            val oldName = selection.root.fileName?.toString()
+            val name = if (row.title == oldName) root.fileName?.toString() ?: row.title else row.title
+            return row.copy(configJson = encoded, status = status, title = name)
+        }
     }
 
     fun capture(selected: Path): Selection {
@@ -81,15 +95,14 @@ internal class DesktopFolderSources(
         }
         // A bind mount can expose the same directory under another name. Keep the active watcher on its saved path.
         val sameRoot = registrations.firstOrNull { it.selection.identity == identity }
-        if (sameRoot != null && sameRoot.row.status != SourceStatus.DISABLED) {
+        if (sameRoot != null && sameRoot.reusable(root, savedIdentity)) {
             activate(sameRoot.row, sameRoot.config)
             return
         }
         val match = sameRoot ?: samePath
-        val existing = match?.row
         val config = (match?.config ?: LibrarySourceConfig()).copy(path = root.toString(), rootIdentity = identity)
         val encoded = LibrarySourceConfigs.encode(config)
-        val row = if (existing == null) {
+        val row = if (match == null) {
             val source = SourceEntity(
                 kind = SourceKind.LOCAL_FOLDER,
                 title = root.fileName?.toString() ?: root.toString(),
@@ -98,12 +111,11 @@ internal class DesktopFolderSources(
             )
             source.copy(id = dao.insert(source))
         } else {
-            val status = if (existing.status == SourceStatus.DISABLED) SourceStatus.OK else existing.status
-            val updated = existing.copy(configJson = encoded, status = status)
-            if (updated != existing) dao.update(updated)
+            val updated = match.updated(root, encoded)
+            if (updated != match.row) dao.update(updated)
             updated
         }
-        activate(row, config)
+        activate(row, config, replace = match != null && match.selection.root != root)
     }
 
     suspend fun persistRoot(source: FolderMediaSource) {
@@ -130,8 +142,8 @@ internal class DesktopFolderSources(
 
     private suspend fun savedFolders() = dao.getAll().filter { it.kind == SourceKind.LOCAL_FOLDER }
 
-    private suspend fun activate(row: SourceEntity, config: LibrarySourceConfig) {
-        if (row.id !in active) {
+    private suspend fun activate(row: SourceEntity, config: LibrarySourceConfig, replace: Boolean = false) {
+        if (replace || row.id !in active) {
             val path = Selection(config).root
             requireExternalFolder(path)
             check(!config.rootIdentity.isNullOrBlank()) { "Select the folder again to confirm its identity" }

@@ -99,6 +99,28 @@ class DesktopSetupTest {
     }
 
     @Test
+    fun `returning to folders can reconnect a renamed directory without a duplicate`() = runBlocking {
+        prepareArchive()
+        open().use { runtime ->
+            val setup = runtime.setup
+            setup.next(setup.idle())
+            setup.idle()
+            setup.pick(SetupSelection.capture(fixture.root))
+            setup.next(setup.idle())
+            assertEquals(SetupStep.Done, setup.idle().step)
+            setup.back()
+            setup.idle()
+            val moved = Files.move(fixture.root, fixture.root.resolveSibling("moved"))
+            setup.pick(SetupSelection.capture(moved))
+            assertFalse(setup.idle().folders.single().connected)
+            setup.next(setup.idle())
+            assertEquals(moved, setup.idle().folders.single().path)
+            assertEquals(SetupStep.Done, setup.idle().step)
+            assertEquals(1, runtime.connections.state.value.connectedSources)
+        }
+    }
+
+    @Test
     fun `checkpoint failure after connection shows the committed state and retry persists only the step`() =
         runBlocking {
             prepareArchive()

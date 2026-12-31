@@ -41,7 +41,11 @@ internal class SetupFolders(
     ): List<SetupFolder> {
         val item = candidate(choice, archive, automatic = false)
         val old = current.firstOrNull { it.sameDirectory(item) }
-        return if (old?.connected == true) current else current.filterNot { it.sameDirectory(item) } + item
+        if (old?.connected == true && old.identity != null) {
+            check(old.identity == choice.id)
+            if (DesktopFolderSources.Selection(old.path, old.identity).available()) return current
+        }
+        return current.filterNot { it.sameDirectory(item) } + item
     }
 
     private suspend fun candidate(
