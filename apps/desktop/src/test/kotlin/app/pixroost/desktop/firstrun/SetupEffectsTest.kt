@@ -6,6 +6,7 @@ import app.pixroost.desktop.archive.ArchiveCheck
 import app.pixroost.desktop.archive.ArchiveInspector
 import app.pixroost.desktop.archive.ArchiveStore
 import app.pixroost.desktop.archive.DesktopArchive
+import app.pixroost.desktop.firstrun.data.SetupEnvironment
 import app.pixroost.desktop.firstrun.data.SetupFolders
 import app.pixroost.desktop.firstrun.data.SetupProgress
 import app.pixroost.desktop.firstrun.ui.model.SetupState.Notice
@@ -25,6 +26,16 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 
 class SetupEffectsTest {
+    private class RecordingEntry(private val denied: Boolean) : StartupEntry {
+        var writes = 0
+        override var command: String? = null
+            set(value) {
+                writes++
+                if (denied) throw IOException()
+                field = value
+            }
+    }
+
     private suspend fun DesktopSetup.idle() = withTimeout(15_000) { state.first { !it.busy } }
 
     @Test
@@ -33,15 +44,7 @@ class SetupEffectsTest {
             DesktopLibrarySourcesFixture().use { fixture ->
                 fixture.withSession {
                     val profile = fixture.privateDirectory
-                    val entry = object : StartupEntry {
-                        var writes = 0
-                        override var command: String? = null
-                            set(value) {
-                                writes++
-                                if (scenario == "denied") throw IOException()
-                                field = value
-                            }
-                    }
+                    val entry = RecordingEntry(scenario == "denied")
                     val startup = DesktopStartup(profile, profile.resolve("Pixroost.exe"), entry)
                     val archive = DesktopArchive(
                         ArchiveStore(profile),
@@ -53,23 +56,35 @@ class SetupEffectsTest {
                         SetupStep.Welcome,
                         SetupProgress(profile),
                         archive,
-                        SetupFolders(folders, { error("No registration expected") }, { null }),
+                        SetupFolders(folders, {
+                            error("No registration expected")
+                        }, SetupEnvironment({ null }, { null })),
                         { startup },
                         { assertIs<ArchiveCheck.Ready>(archive.inspect(fixture.root)) },
                     )
-                    setup.next()
+                    setup.next(setup.state.value)
                     setup.idle()
-                    setup.next()
+                    setup.next(setup.state.value)
                     setup.idle()
-                    setup.next(skipFolders = true)
-                    assertEquals(SetupStep.Done, setup.idle().step)
+                    skipAndRepeatStaleActions(setup)
                     assertNull(entry.command)
                     if (scenario == "decline") setup.toggleStartup()
-                    setup.next()
+                    if (scenario == "accept") {
+                        val marker = profile.resolve(SetupConstants.PROGRESS_FILE)
+                        Files.move(marker, profile.resolve("old-step"))
+                        Files.createDirectory(marker)
+                        setup.next(setup.state.value)
+                        val pending = setup.idle()
+                        assertEquals(SetupStep.Feed, pending.pendingStep)
+                        assertFalse(pending.startupAvailable)
+                        assertEquals(1, entry.writes)
+                        Files.move(marker, profile.resolve("unblocked"))
+                    }
+                    setup.next(setup.state.value)
                     if (scenario == "denied") {
                         assertEquals(Notice.Startup, setup.idle().notice)
                         assertFalse(setup.idle().startupAvailable)
-                        setup.next()
+                        setup.next(setup.state.value)
                     }
                     assertEquals(SetupStep.Feed, setup.idle().step)
                     assertEquals(scenario == "accept", entry.command != null)
@@ -78,6 +93,15 @@ class SetupEffectsTest {
                 }
             }
         }
+    }
+
+    private suspend fun skipAndRepeatStaleActions(setup: DesktopSetup) {
+        val previous = setup.state.value
+        setup.next(previous, skipFolders = true)
+        assertEquals(SetupStep.Done, setup.idle().step)
+        setup.next(previous, skipFolders = true)
+        setup.next(previous)
+        assertEquals(SetupStep.Done, setup.idle().step)
     }
 
     @Test
@@ -97,12 +121,14 @@ class SetupEffectsTest {
                 var allowSecond = false
                 val connector = SetupFolders(
                     folders,
-                    { item ->
-                        val allowed = item.root != second || allowSecond
-                        if (allowed) folders.connect(item)
-                        allowed
+                    { items ->
+                        items.all { item ->
+                            val allowed = item.root != second || allowSecond
+                            if (allowed) folders.connect(item)
+                            allowed
+                        }
                     },
-                    { null },
+                    SetupEnvironment({ null }, { null }),
                 )
                 val setup = DesktopSetup(
                     this@runBlocking,
@@ -121,15 +147,15 @@ class SetupEffectsTest {
                     },
                 )
                 setup.idle()
-                setup.pick(fixture.root)
+                setup.pick(SetupSelection.capture(fixture.root))
                 setup.idle()
-                setup.pick(second)
+                setup.pick(SetupSelection.capture(second))
                 setup.idle()
-                setup.next()
+                setup.next(setup.state.value)
                 assertEquals(Notice.Connect, setup.idle().notice)
                 assertEquals(1, setup.idle().folders.count { it.connected })
                 allowSecond = true
-                setup.next()
+                setup.next(setup.state.value)
                 assertEquals(SetupStep.Done, setup.idle().step)
                 assertEquals(2, folders.connectedPaths().size)
             }

@@ -22,7 +22,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import app.pixroost.app.ui.FocusRingScrollSpec
-import app.pixroost.designsystem.theme.PixroostSpacing.space8
+import app.pixroost.designsystem.theme.PixroostSpacing.space16
 import app.pixroost.designsystem.theme.PixroostTokens
 import app.pixroost.desktop.firstrun.ui.component.SetupUiConstants
 
@@ -37,7 +37,7 @@ internal fun SetupViewport(
     val colors = PixroostTokens.colors
     val scroll = rememberScrollState()
     val style = LocalScrollbarStyle.current.copy(unhoverColor = colors.outline, hoverColor = colors.primary)
-    val margin = with(LocalDensity.current) { space8.toPx() }
+    val margin = with(LocalDensity.current) { space16.toPx() }
     val spec = remember(margin) { FocusRingScrollSpec(margin) }
     BoxWithConstraints(modifier.fillMaxSize().background(colors.background), contentAlignment = Alignment.TopCenter) {
         val short = maxHeight < SetupUiConstants.Short * LocalDensity.current.fontScale
@@ -51,9 +51,25 @@ internal fun SetupViewport(
                         style = style,
                     )
                 }
-                Column(if (short) Modifier.verticalScroll(scroll) else Modifier.fillMaxSize()) {
+                Column(
+                    if (short) {
+                        Modifier.keepSetupFocus(
+                            scroll,
+                            margin,
+                        ).verticalScroll(scroll)
+                    } else {
+                        Modifier.fillMaxSize()
+                    },
+                ) {
                     Box(if (short) Modifier.fillMaxWidth() else Modifier.weight(1f).fillMaxWidth()) {
-                        val body = if (short) Modifier.fillMaxWidth() else Modifier.fillMaxSize().verticalScroll(scroll)
+                        val body = if (short) {
+                            Modifier.fillMaxWidth()
+                        } else {
+                            Modifier.fillMaxSize().keepSetupFocus(
+                                scroll,
+                                margin,
+                            ).verticalScroll(scroll)
+                        }
                         Box(body) { content() }
                         if (!short) bar()
                     }

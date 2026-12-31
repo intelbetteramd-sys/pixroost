@@ -3,50 +3,67 @@ package app.pixroost.desktop.firstrun.data
 import app.pixroost.core.result.StorageError
 import app.pixroost.core.result.appCatching
 import app.pixroost.core.result.getOrNull
-import app.pixroost.desktop.archive.ArchiveClouds
-import app.pixroost.desktop.archive.WindowsArchiveVolumes
+import app.pixroost.desktop.archive.ArchiveCheck
+import app.pixroost.desktop.archive.ArchiveMounts
+import app.pixroost.desktop.firstrun.SetupSelection
 import app.pixroost.desktop.firstrun.ui.model.SetupFolder
 import app.pixroost.desktop.library.DesktopFolderSources
 import app.pixroost.sources.folder.data.FolderMediaSource
-import java.io.File
-import java.nio.file.Path
 
-/** Previewing a folder pins its identity. Only the refresh worker registers approved folders. */
+/** Identity and the archive boundary are rechecked when returning from an earlier step. */
 internal class SetupFolders(
     private val sources: DesktopFolderSources,
-    private val connect: suspend (DesktopFolderSources.Selection) -> Boolean,
-    private val pictures: () -> Path? = ::picturesDirectory,
+    private val connect: suspend (List<DesktopFolderSources.Selection>) -> Boolean,
+    private val environment: SetupEnvironment,
 ) {
-    suspend fun load(previous: List<SetupFolder>, archive: Path): List<SetupFolder> {
-        val existing = sources.connectedPaths().map { SetupFolder(it) }
-        val remaining = previous.filterNot { it.connected }.filter { item -> existing.none { it.path == item.path } }
+    suspend fun load(previous: List<SetupFolder>, archive: ArchiveCheck.Ready): List<SetupFolder> {
+        val existing = registered()
+        val mounts = ArchiveMounts.system()
+        val remaining = previous.mapNotNull { item ->
+            when {
+                item.connected || existing.any { it.sameDirectory(item) } -> null
+                item.path == archive.path || item.identity == archive.identity -> null
+                mounts.overlaps(item.path, archive.path) -> item.copy(checked = false)
+                else -> item
+            }
+        }
         if (previous.isNotEmpty() || existing.isNotEmpty()) return existing + remaining
         val proposal = appCatching({ StorageError() }) {
-            pictures()?.let { candidate(it, archive, automatic = true) }
+            environment.pictures()?.let { candidate(SetupSelection.capture(it), archive, automatic = true) }
         }.getOrNull()
         return listOfNotNull(proposal)
     }
 
-    suspend fun candidate(path: Path, archive: Path, automatic: Boolean = false): SetupFolder {
-        val selection = sources.capture(path)
-        check(FolderMediaSource.selectedRootIdentity(selection.root) == selection.identity)
-        check(selection.root != archive)
-        val synced = ArchiveClouds.detect(selection.root) != null
-        val overlap = selection.root.startsWith(archive) || archive.startsWith(selection.root)
+    suspend fun add(
+        current: List<SetupFolder>,
+        choice: SetupSelection,
+        archive: ArchiveCheck.Ready,
+    ): List<SetupFolder> {
+        val item = candidate(choice, archive, automatic = false)
+        val old = current.firstOrNull { it.sameDirectory(item) }
+        return if (old?.connected == true) current else current.filterNot { it.sameDirectory(item) } + item
+    }
+
+    private suspend fun candidate(
+        choice: SetupSelection,
+        archive: ArchiveCheck.Ready,
+        automatic: Boolean,
+    ): SetupFolder {
+        val selection = sources.capture(choice.path)
+        check(selection.identity == choice.id && FolderMediaSource.selectedRootIdentity(selection.root) == choice.id)
+        check(selection.root != archive.path && choice.id != archive.identity)
+        val synced = environment.cloud(selection.root) != null
+        val overlap = ArchiveMounts.system().overlaps(selection.root, archive.path)
         return SetupFolder(selection.root, selection, !automatic || !(overlap || synced), synced)
     }
 
     suspend fun apply(choices: List<SetupFolder>): List<SetupFolder> {
-        for (item in choices) {
-            if (item.checked && item.pending != null) check(connect(item.pending))
-        }
-        return sources.connectedPaths().map { SetupFolder(it) }
+        val batch = choices.filter { it.checked }.mapNotNull { it.pending }.distinctBy { it.identity }
+        if (batch.isNotEmpty()) check(connect(batch))
+        return registered()
     }
 
-    companion object {
-        private fun picturesDirectory(): Path {
-            val fallback = Path.of(System.getProperty("user.home"), "Pictures")
-            return if (File.separatorChar == '\\') WindowsArchiveVolumes.pictures(fallback) else fallback
-        }
+    private suspend fun registered() = sources.connectedSelections().map {
+        SetupFolder(it.root, identity = it.identity.takeIf(String::isNotEmpty))
     }
 }

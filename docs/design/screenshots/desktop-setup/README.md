@@ -10,6 +10,7 @@
 |---|---|---|
 | Приветствие | [Начало](ru-welcome.png) | [Клавиатурный фокус](en-welcome-focus.png) |
 | Архив | [Выбор](ru-pick.png) | [Отмена](en-cancel.png) |
+| Уменьшение окна до 480×290 с активной кнопкой выбора | [Фокус RU](ru-archive-small.png) | [Фокус EN](en-archive-small.png) |
 | Источники | [Папка](ru-folders.png) | [Папка](en-folders.png) |
 | Результат | [Сводка](ru-done.png) | [Лента](en-feed.png) |
 

@@ -42,14 +42,14 @@ internal class SetupPreview : SetupActions {
         state = state.copy(archive = draft)
     }
 
-    override fun next(skipFolders: Boolean) = Unit
+    override fun next(expected: SetupState, skipFolders: Boolean) = Unit
     override fun back() = Unit
     override fun toggleFolder(index: Int) = Unit
     override fun toggleStartup() {
         state = state.copy(autoStart = !state.autoStart)
     }
 
-    override fun pick(path: Path?) {
+    override fun pick(choice: SetupSelection?) {
         picked = true
     }
 

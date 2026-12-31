@@ -31,12 +31,12 @@ import app.pixroost.core.result.AppResult
 import app.pixroost.core.result.appCatching
 import app.pixroost.designsystem.theme.PixroostTokens
 import app.pixroost.desktop.firstrun.SetupActions
+import app.pixroost.desktop.firstrun.SetupSelection
 import app.pixroost.desktop.firstrun.SetupStep
 import app.pixroost.desktop.firstrun.ui.component.SetupBody
 import app.pixroost.desktop.firstrun.ui.component.SetupFooter
 import app.pixroost.desktop.firstrun.ui.component.SetupUiConstants
 import app.pixroost.desktop.firstrun.ui.model.SetupState
-import java.nio.file.Path
 import java.util.ResourceBundle
 
 @Composable
@@ -44,7 +44,7 @@ internal fun SetupScreen(
     state: SetupState,
     actions: SetupActions,
     tray: Boolean,
-    picker: () -> Path?,
+    picker: () -> SetupSelection?,
     modifier: Modifier = Modifier,
 ) {
     val strings = ResourceBundle.getBundle("setup")
@@ -72,7 +72,7 @@ internal fun SetupScreen(
         }
         SetupViewport(
             modifier = modifier.onPreviewKeyEvent {
-                val goBack = it.key == Key.Escape && it.type == KeyEventType.KeyUp && !state.busy && !picking
+                val goBack = it.key == Key.Escape && it.type == KeyEventType.KeyUp && state.editable && !picking
                 if (goBack) actions.back()
                 goBack
             },

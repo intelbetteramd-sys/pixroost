@@ -47,7 +47,7 @@ internal fun SetupSummary(state: SetupState, strings: ResourceBundle, tray: Bool
                 state.autoStart,
                 toggle,
                 Modifier.testTag("setup-startup"),
-                enabled = !state.busy,
+                enabled = state.editable,
             )
         }
         Text(strings.getString(if (tray) "tray" else "noTray"), color = colors.textSecondary, style = type.body)

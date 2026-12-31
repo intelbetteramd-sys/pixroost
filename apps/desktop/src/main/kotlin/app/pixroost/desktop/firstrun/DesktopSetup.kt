@@ -15,7 +15,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
-import java.nio.file.Path
 
 /** One bounded operation per user action. The scope belongs to the locked library runtime. */
 internal class DesktopSetup(
@@ -37,9 +36,12 @@ internal class DesktopSetup(
         }
     }
 
-    override fun next(skipFolders: Boolean) {
-        if (!state.value.canAdvance) return
-        submit { previous ->
+    override fun next(expected: SetupState, skipFolders: Boolean) {
+        if (!expected.canAdvance || (skipFolders && expected.step != SetupStep.Folders)) return
+        submit(expected = expected) { previous ->
+            if (previous.pendingStep != null) {
+                return@submit previous.copy(step = previous.pendingStep, pendingStep = null)
+            }
             when (previous.step) {
                 SetupStep.Welcome -> {
                     val draft = previous.copy(step = SetupStep.Archive)
@@ -58,6 +60,7 @@ internal class DesktopSetup(
     }
 
     override fun back() = submit { previous ->
+        if (previous.pendingStep != null) return@submit previous
         when (previous.step) {
             SetupStep.Archive -> previous.copy(step = SetupStep.Welcome)
             SetupStep.Folders -> previous.copy(step = SetupStep.Archive)
@@ -80,23 +83,25 @@ internal class DesktopSetup(
 
     override fun pickerFailed() = edit { it.copy(notice = Notice.Pick) }
 
-    override fun pick(path: Path?) {
-        if (path == null) return
+    override fun pick(choice: SetupSelection?) {
+        if (choice == null || !state.value.editable) return
+        val path = choice.path
         submit(Notice.Pick) { previous ->
             when (previous.step) {
                 SetupStep.Archive -> {
-                    val draft = previous.archive.copy(path = path, check = archive.inspect(path), answer = null)
+                    val check = archive.inspect(path)
+                    val valid = check !is ArchiveCheck.Ready || (!check.needsCreation && check.identity == choice.id)
+                    val draft = previous.archive.copy(
+                        path = path,
+                        check = if (valid) check else ArchiveCheck.Blocked.REPLACED,
+                        answer = null,
+                    )
                     previous.copy(archive = draft)
                 }
 
                 SetupStep.Folders -> {
-                    val item = folders.candidate(path, checkNotNull(previous.archive.path))
-                    val old = previous.folders.find { it.path == item.path }
-                    if (old?.connected == true) {
-                        previous
-                    } else {
-                        previous.copy(folders = previous.folders - listOfNotNull(old) + item)
-                    }
+                    val ready = checkNotNull(previous.archive.check as? ArchiveCheck.Ready)
+                    previous.copy(folders = folders.add(previous.folders, choice, ready))
                 }
 
                 else -> previous
@@ -106,19 +111,35 @@ internal class DesktopSetup(
 
     private fun edit(action: (SetupState) -> SetupState) {
         val old = current.value
-        if (!old.busy) current.compareAndSet(old, action(old))
+        if (old.editable) current.compareAndSet(old, action(old))
     }
 
-    private fun submit(error: Notice = Notice.Save, action: suspend (SetupState) -> SetupState) {
-        val old = current.value
-        if (old.busy || old.step == SetupStep.Feed || !current.compareAndSet(old, old.copy(busy = true))) return
+    private fun submit(
+        error: Notice = Notice.Save,
+        expected: SetupState = current.value,
+        action: suspend (SetupState) -> SetupState,
+    ) {
+        if (expected.busy || expected.step == SetupStep.Feed) return
+        if (!current.compareAndSet(expected, expected.copy(busy = true))) return
         scope.launch {
-            val result = appCatching({ StorageError() }) {
-                val next = action(old.copy(notice = null))
-                if (old.step != next.step) progress.save(next.step)
-                next
+            val next = appCatching({ StorageError() }) { action(expected.copy(notice = null)) }.getOrNull()
+            current.value = when {
+                next == null -> expected.copy(notice = error)
+                next.step == expected.step && expected.pendingStep == null -> next
+                else -> checkpoint(next)
             }
-            current.value = result.getOrNull() ?: old.copy(notice = error)
         }
+    }
+
+    private fun checkpoint(next: SetupState): SetupState {
+        val saved = appCatching({ StorageError() }) { progress.save(next.step) }
+        if (saved.getOrNull() != null) return next
+        // Effects have already committed. A retry must only record the step, never replay them.
+        return next.copy(
+            step = if (next.step == SetupStep.Feed) SetupStep.Done else next.step,
+            startupAvailable = next.startupAvailable && next.step != SetupStep.Feed,
+            pendingStep = next.step,
+            notice = Notice.Save,
+        )
     }
 }

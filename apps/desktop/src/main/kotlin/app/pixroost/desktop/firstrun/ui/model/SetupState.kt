@@ -12,11 +12,18 @@ internal data class SetupState(
     val autoStart: Boolean = true,
     val busy: Boolean = false,
     val notice: Notice? = null,
+    val pendingStep: SetupStep? = null,
 ) {
     enum class Notice { Save, Pick, Restore, Archive, Connect, Startup, Conflict, Handled }
 
+    val editable get() = !busy && pendingStep == null
+
     val canAdvance: Boolean
-        get() = !busy && (step != SetupStep.Archive || (archive.check is ArchiveCheck.Ready && archive.layout != null))
+        get() = !busy &&
+            (
+                pendingStep != null || step != SetupStep.Archive ||
+                    (archive.check is ArchiveCheck.Ready && archive.layout != null)
+                )
 
     override fun toString(): String = "SetupState(step=$step, busy=$busy, notice=$notice)"
 }

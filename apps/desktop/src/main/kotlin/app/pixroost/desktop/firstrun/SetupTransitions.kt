@@ -46,7 +46,7 @@ internal class SetupTransitions(
     }
 
     private suspend fun loadFolders(previous: SetupState): SetupState = previous.copy(
-        folders = folders.load(previous.folders, checkNotNull(previous.archive.path)),
+        folders = folders.load(previous.folders, checkNotNull(previous.archive.check as? ArchiveCheck.Ready)),
         startupAvailable = startup().available,
     )
 

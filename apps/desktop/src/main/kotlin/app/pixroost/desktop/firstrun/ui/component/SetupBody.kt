@@ -45,7 +45,7 @@ internal fun SetupBody(
                 style = PixroostTokens.typography.heading,
             )
             when (state.step) {
-                SetupStep.Archive -> ArchiveFields(state.archive, !state.busy, choose, actions::change, pickerFocus)
+                SetupStep.Archive -> ArchiveFields(state.archive, state.editable, choose, actions::change, pickerFocus)
                 SetupStep.Folders -> SetupSources(state, strings, actions::toggleFolder, choose, pickerFocus)
                 SetupStep.Done -> SetupSummary(state, strings, tray, actions::toggleStartup)
                 else -> Unit

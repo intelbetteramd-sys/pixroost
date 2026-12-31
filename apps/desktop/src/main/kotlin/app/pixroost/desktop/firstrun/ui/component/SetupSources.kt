@@ -48,7 +48,7 @@ internal fun SetupSources(
                         item.checked,
                         { toggle(index) },
                         Modifier.testTag("setup-folder-$index"),
-                        !item.connected && !state.busy,
+                        !item.connected && state.editable,
                         listOfNotNull(item.path.toString(), suffix).joinToString(" · "),
                     )
                 }
@@ -58,7 +58,7 @@ internal fun SetupSources(
             strings.getString("add"),
             choose,
             Modifier.testTag("setup-source-pick").focusRequester(pickerFocus),
-            !state.busy,
+            state.editable,
         )
         Text(strings.getString("later"), color = colors.textSecondary, style = type.caption)
     }

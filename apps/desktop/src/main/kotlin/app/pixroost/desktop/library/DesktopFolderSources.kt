@@ -7,6 +7,7 @@ import app.pixroost.core.dispatchers.DispatcherProvider
 import app.pixroost.core.result.AppResult
 import app.pixroost.core.result.StorageError
 import app.pixroost.core.result.appCatching
+import app.pixroost.core.result.getOrNull
 import app.pixroost.database.PixroostDatabase
 import app.pixroost.database.entity.SourceEntity
 import app.pixroost.database.model.SourceKind
@@ -16,7 +17,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import java.nio.file.Path
 
-/** Only capture runs outside the refresh worker. It never reads or mutates registration state. */
+/** The refresh worker owns mutations. Setup and archive checks read snapshots directly from the DAO. */
 internal class DesktopFolderSources(
     database: PixroostDatabase,
     private val connections: LibraryConnections,
@@ -41,7 +42,19 @@ internal class DesktopFolderSources(
         return result
     }
 
-    class Selection(val root: Path, val identity: String)
+    class Selection(val root: Path, val identity: String) {
+        constructor(config: LibrarySourceConfig) : this(
+            Path.of(checkNotNull(config.path)).normalize(),
+            config.rootIdentity.orEmpty().ifBlank { "" },
+        ) {
+            require(root.isAbsolute) { "Saved folder path must be absolute" }
+        }
+    }
+
+    private class Registration(val row: SourceEntity) {
+        val config = LibrarySourceConfigs.decode(row.configJson)
+        val selection = Selection(config)
+    }
 
     fun capture(selected: Path): Selection {
         val root = selected.toAbsolutePath().normalize()
@@ -58,17 +71,23 @@ internal class DesktopFolderSources(
         check(FolderMediaSource.selectedRootIdentity(root) == identity) {
             "Selected folder changed before registration"
         }
-        val existing = savedFolders().firstOrNull {
-            val decoded = appCatching({ StorageError() }) {
-                configuredPath(LibrarySourceConfigs.decode(it.configJson))
-            }
-            decoded is AppResult.Success && decoded.value == root
+        val registrations = savedFolders().mapNotNull { row ->
+            appCatching({ StorageError() }) { Registration(row) }.getOrNull()
         }
-        val saved = existing?.let { LibrarySourceConfigs.decode(it.configJson) }
-        check(saved?.rootIdentity.isNullOrBlank() || saved.rootIdentity == identity) {
+        val samePath = registrations.firstOrNull { it.selection.root == root }
+        val pinned = samePath?.selection?.identity
+        check(pinned.isNullOrBlank() || pinned == identity) {
             "A different folder requires a separate source"
         }
-        val config = (saved ?: LibrarySourceConfig()).copy(path = root.toString(), rootIdentity = identity)
+        // A bind mount can expose the same directory under another name. Keep the active watcher on its saved path.
+        val sameRoot = registrations.firstOrNull { it.selection.identity == identity }
+        if (sameRoot != null && sameRoot.row.status != SourceStatus.DISABLED) {
+            activate(sameRoot.row, sameRoot.config)
+            return
+        }
+        val match = sameRoot ?: samePath
+        val existing = match?.row
+        val config = (match?.config ?: LibrarySourceConfig()).copy(path = root.toString(), rootIdentity = identity)
         val encoded = LibrarySourceConfigs.encode(config)
         val row = if (existing == null) {
             val source = SourceEntity(
@@ -104,26 +123,22 @@ internal class DesktopFolderSources(
     }
 
     /** Read registrations directly, including disconnected roots, without touching worker-owned maps. */
-    suspend fun connectedPaths(): List<Path> = savedFolders().filter { it.status != SourceStatus.DISABLED }
-        .map { configuredPath(LibrarySourceConfigs.decode(it.configJson)) }
+    suspend fun connectedSelections(): List<Selection> = savedFolders().filter { it.status != SourceStatus.DISABLED }
+        .map { Registration(it).selection }
+
+    suspend fun connectedPaths(): List<Path> = connectedSelections().map { it.root }
 
     private suspend fun savedFolders() = dao.getAll().filter { it.kind == SourceKind.LOCAL_FOLDER }
 
     private suspend fun activate(row: SourceEntity, config: LibrarySourceConfig) {
         if (row.id !in active) {
-            val path = configuredPath(config)
+            val path = Selection(config).root
             requireExternalFolder(path)
             check(!config.rootIdentity.isNullOrBlank()) { "Select the folder again to confirm its identity" }
             val source = FolderMediaSource(row.id, path, dispatchers, config.rootIdentity)
             connections.activate(source)
             active[row.id] = source
         }
-    }
-
-    private fun configuredPath(config: LibrarySourceConfig): Path {
-        val path = Path.of(checkNotNull(config.path))
-        require(path.isAbsolute) { "Saved folder path must be absolute" }
-        return path.normalize()
     }
 
     private fun requireExternalFolder(path: Path) {

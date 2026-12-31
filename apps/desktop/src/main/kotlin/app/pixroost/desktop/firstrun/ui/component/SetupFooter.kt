@@ -33,6 +33,7 @@ internal fun SetupFooter(state: SetupState, actions: SetupActions, strings: Reso
     val step = state.step
     val next = when {
         state.busy -> "busy"
+        state.pendingStep != null -> "retry"
         step == SetupStep.Welcome -> "begin"
         step == SetupStep.Done -> "open"
         else -> "next"
@@ -54,15 +55,22 @@ internal fun SetupFooter(state: SetupState, actions: SetupActions, strings: Reso
             verticalArrangement = Arrangement.spacedBy(space8),
         ) {
             if (step != SetupStep.Welcome) {
-                SecondaryButton(strings.getString("back"), actions::back, Modifier.testTag("setup-back"), !state.busy)
+                SecondaryButton(
+                    strings.getString("back"),
+                    actions::back,
+                    Modifier.testTag("setup-back"),
+                    state.editable,
+                )
             }
             Spacer(Modifier.weight(1f))
             if (step == SetupStep.Folders) {
                 LinkButton(strings.getString("skip"), {
-                    actions.next(true)
-                }, Modifier.testTag("setup-skip"), !state.busy)
+                    actions.next(state, true)
+                }, Modifier.testTag("setup-skip"), state.editable)
             }
-            PrimaryButton(strings.getString(next), { actions.next() }, Modifier.testTag("setup-next"), state.canAdvance)
+            PrimaryButton(strings.getString(next), {
+                actions.next(state)
+            }, Modifier.testTag("setup-next"), state.canAdvance)
         }
     }
 }
