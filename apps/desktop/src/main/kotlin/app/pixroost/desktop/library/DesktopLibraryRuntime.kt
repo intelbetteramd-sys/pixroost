@@ -14,6 +14,8 @@ import app.pixroost.desktop.DesktopConstants
 import app.pixroost.desktop.archive.ArchiveInspector
 import app.pixroost.desktop.archive.ArchiveStore
 import app.pixroost.desktop.archive.DesktopArchive
+import app.pixroost.desktop.firstrun.SetupStep
+import app.pixroost.desktop.firstrun.data.SetupProgress
 import app.pixroost.desktop.startup.StartupInstallation
 import app.pixroost.desktop.video.DesktopVideo
 import app.pixroost.desktop.video.DesktopVideoController
@@ -42,6 +44,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 /** Owns the feed, directory watchers and storage for the lifetime of the desktop window. */
 internal class DesktopLibraryRuntime private constructor(
     val directory: Path,
+    val initialStep: SetupStep,
     private val resources: Resources,
     database: PixroostDatabase,
 ) : AutoCloseable {
@@ -183,6 +186,7 @@ internal class DesktopLibraryRuntime private constructor(
             val resources = Resources(DesktopProfileLock.tryAcquire(directory) ?: return null)
             var ready = false
             try {
+                val initial = SetupProgress(directory).open()
                 val driver = createDriver(directory).also { resources.driver = it }
                 val database = pixroostDatabaseBuilder(directory.toFile())
                     .applyPixroostDefaults(DefaultDispatcherProvider)
@@ -191,7 +195,7 @@ internal class DesktopLibraryRuntime private constructor(
                     .build().also { resources.database = it }
                 // Finish Room's lazy schema/WAL setup before any cancellable observer can trigger it.
                 runBlocking { database.useWriterConnection { Unit } }
-                val runtime = DesktopLibraryRuntime(directory, resources, database)
+                val runtime = DesktopLibraryRuntime(directory, initial, resources, database)
                 runtime.start()
                 ready = true
                 return runtime
