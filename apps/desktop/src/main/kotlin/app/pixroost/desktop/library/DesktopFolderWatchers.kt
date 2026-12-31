@@ -29,9 +29,9 @@ internal class DesktopFolderWatchers(
     val failedIds = failed.asStateFlow()
 
     suspend fun update(sources: List<FolderMediaSource>, restartStopped: Boolean, manual: Boolean = false): Set<Long> {
-        val ids = sources.mapTo(mutableSetOf()) { it.id }
+        val current = sources.associateBy { it.id }
         for (id in watchers.keys.toList()) {
-            if (id !in ids) {
+            if (watchers.getValue(id).source !== current[id]) {
                 watchers.remove(id)?.job?.cancelAndJoin()
                 failed.update { it - id }
             }
@@ -49,7 +49,7 @@ internal class DesktopFolderWatchers(
         watchers[id]?.consumePending()
     }
 
-    private inner class Subscription(private val source: FolderMediaSource) {
+    private inner class Subscription(val source: FolderMediaSource) {
         var job: Job? = null
             private set
         private var status = Status.REGISTERING

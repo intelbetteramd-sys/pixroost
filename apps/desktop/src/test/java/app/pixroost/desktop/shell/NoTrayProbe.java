@@ -18,11 +18,13 @@ import org.jetbrains.skiko.SkiaLayer;
 public final class NoTrayProbe {
     public static void main(String[] args) throws Exception {
         boolean rejecting = args.length == 1 && args[0].equals("rejecting");
+        boolean returning = args.length == 1 && args[0].equals("returning");
         var root = Path.of(System.getenv("XDG_DATA_HOME"));
         if (!root.isAbsolute() || !root.getFileName().toString().startsWith("pixroost-no-tray-")
-                || Files.exists(root.resolve("pixroost")) || SystemTray.isSupported() != rejecting) {
+                || Files.exists(root.resolve("pixroost")) != returning || SystemTray.isSupported() != rejecting) {
             throw new IllegalStateException("Expected a fresh Xvfb session and profile");
         }
+        String title = returning ? "Pixroost" : java.util.ResourceBundle.getBundle("setup").getString("title");
         var result = new CompletableFuture<Void>();
         Thread.ofPlatform().daemon().start(() -> {
             try {
@@ -31,7 +33,7 @@ public final class NoTrayProbe {
                 Thread.sleep(2500);
                 for (int attempt = 0; attempt < 120 && !result.isDone(); attempt++) {
                     Thread.sleep(250);
-                    EventQueue.invokeAndWait(() -> capture(result, root, rejecting));
+                    EventQueue.invokeAndWait(() -> capture(result, root, rejecting, title));
                 }
                 if (!result.isDone()) throw new AssertionError("No visible library window");
             } catch (Throwable failure) {
@@ -43,9 +45,9 @@ public final class NoTrayProbe {
         throw new AssertionError("Expected complete process exit after releasing the library");
     }
 
-    private static void capture(CompletableFuture<Void> result, Path root, boolean rejecting) {
+    private static void capture(CompletableFuture<Void> result, Path root, boolean rejecting, String title) {
         for (var window : Frame.getFrames()) {
-            if (!window.isShowing() || !"Pixroost".equals(window.getTitle())) continue;
+            if (!window.isShowing() || !title.equals(window.getTitle())) continue;
             if (!Files.isRegularFile(root.resolve("pixroost/pixroost.db"))) throw new AssertionError("Missing library");
             if (rejecting && SystemTray.getSystemTray().getTrayIcons().length != 0) {
                 throw new AssertionError("Unexpected successful tray registration");

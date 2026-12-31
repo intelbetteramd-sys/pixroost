@@ -81,9 +81,12 @@ jobs:
         run: |
           app="$PWD/apps/desktop/build/compose/binaries/main/app/Pixroost/lib/app"
           export XDG_DATA_HOME="$(mktemp -d "$RUNNER_TEMP/pixroost-no-tray-XXXXXXXX")"
+          timeout 90s xvfb-run -a java --enable-native-access=ALL-UNNAMED -Dskiko.renderApi=SOFTWARE \
+            "-Duser.home=$XDG_DATA_HOME" "-Dskiko.library.path=$app" "-Dcompose.application.resources.dir=$app/resources" \
+            -cp "$app/*" apps/desktop/src/test/java/app/pixroost/desktop/firstrun/SetupProbe.java
           timeout 60s xvfb-run -a java --enable-native-access=ALL-UNNAMED -Dskiko.renderApi=SOFTWARE \
             "-Dskiko.library.path=$app" "-Dcompose.application.resources.dir=$app/resources" \
-            -cp "$app/*" apps/desktop/src/test/java/app/pixroost/desktop/shell/NoTrayProbe.java
+            -cp "$app/*" apps/desktop/src/test/java/app/pixroost/desktop/shell/NoTrayProbe.java returning
           export XDG_DATA_HOME="$(mktemp -d "$RUNNER_TEMP/pixroost-no-tray-XXXXXXXX")"
           xvfb-run -a python3 apps/desktop/src/test/python/reject_tray.py "$app"
 
@@ -95,6 +98,7 @@ jobs:
           path: |
             desktop-no-tray.png
             desktop-rejected-tray.png
+            desktop-setup-*.png
           if-no-files-found: error
           retention-days: 7
 

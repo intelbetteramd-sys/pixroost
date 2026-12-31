@@ -14,6 +14,11 @@ import app.pixroost.desktop.DesktopConstants
 import app.pixroost.desktop.archive.ArchiveInspector
 import app.pixroost.desktop.archive.ArchiveStore
 import app.pixroost.desktop.archive.DesktopArchive
+import app.pixroost.desktop.firstrun.DesktopSetup
+import app.pixroost.desktop.firstrun.SetupStep
+import app.pixroost.desktop.firstrun.data.SetupEnvironment
+import app.pixroost.desktop.firstrun.data.SetupFolders
+import app.pixroost.desktop.firstrun.data.SetupProgress
 import app.pixroost.desktop.startup.StartupInstallation
 import app.pixroost.desktop.video.DesktopVideo
 import app.pixroost.desktop.video.DesktopVideoController
@@ -26,6 +31,7 @@ import app.pixroost.feature.library.ui.LibraryFeedController
 import app.pixroost.feature.library.ui.LibraryPhotoController
 import app.pixroost.sources.previews.data.PreviewImageLoader
 import coil3.PlatformContext
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancelAndJoin
@@ -42,6 +48,8 @@ import java.util.concurrent.atomic.AtomicBoolean
 /** Owns the feed, directory watchers and storage for the lifetime of the desktop window. */
 internal class DesktopLibraryRuntime private constructor(
     val directory: Path,
+    val initialStep: SetupStep,
+    environment: SetupEnvironment,
     private val resources: Resources,
     database: PixroostDatabase,
 ) : AutoCloseable {
@@ -54,8 +62,9 @@ internal class DesktopLibraryRuntime private constructor(
     val startup by lazy { StartupInstallation.current(directory) }
     val archive = DesktopArchive(
         ArchiveStore(directory),
-        ArchiveInspector(directory, folders::connectedPaths),
+        ArchiveInspector(directory, folders::connectedPaths, environment.cloud),
         dispatchers,
+        environment.locations,
     )
     private val loader = PreviewImageLoader(
         PlatformContext.INSTANCE,
@@ -82,7 +91,22 @@ internal class DesktopLibraryRuntime private constructor(
         TimeZone.currentSystemDefault(),
     )
 
-    private val selections = ConcurrentLinkedQueue<DesktopFolderSources.Selection>()
+    internal class RegistrationBatch(
+        private val items: List<DesktopFolderSources.Selection>,
+        val receipt: CompletableDeferred<Boolean>? = null,
+    ) {
+        suspend fun register(folders: DesktopFolderSources): AppResult<Unit> {
+            var result: AppResult<Unit> = AppResult.Success(Unit)
+            for (selection in items) {
+                val connected = appCatching({ StorageError() }) { folders.connect(selection) }
+                if (connected is AppResult.Failure) result = connected
+            }
+            receipt?.complete(result is AppResult.Success)
+            return result
+        }
+    }
+
+    private val selections = ConcurrentLinkedQueue<RegistrationBatch>()
     private val requests = Channel<Unit>(Channel.CONFLATED)
     private val scanRequested = AtomicBoolean()
     private val restartWatchers = AtomicBoolean()
@@ -92,13 +116,33 @@ internal class DesktopLibraryRuntime private constructor(
     private val refresh = DesktopLibraryRefresh(connections, folders, watchers)
     val chooser = DesktopFolderChooser(
         capture = folders::capture,
-        onSelected = {
-            selections.add(it)
-            restartWatchers.set(true)
-            requests.trySend(Unit)
-        },
+        onSelected = { enqueue(RegistrationBatch(listOf(it))) },
         onFailure = connections::reportError,
     )
+
+    val setup by lazy {
+        DesktopSetup(
+            workerScope,
+            initialStep,
+            SetupProgress(directory),
+            archive,
+            SetupFolders(folders, ::connectForSetup, environment),
+            { startup },
+        )
+    }
+
+    private fun enqueue(item: RegistrationBatch) {
+        selections.add(item)
+        restartWatchers.set(true)
+        if (!requests.trySend(Unit).isSuccess) item.receipt?.complete(false)
+    }
+
+    private suspend fun connectForSetup(items: List<DesktopFolderSources.Selection>): Boolean {
+        if (items.isEmpty()) return true
+        val receipt = CompletableDeferred<Boolean>()
+        enqueue(RegistrationBatch(items.toList(), receipt))
+        return receipt.await()
+    }
 
     private fun start() {
         workerScope.launch {
@@ -108,8 +152,10 @@ internal class DesktopLibraryRuntime private constructor(
                 val restart = restartWatchers.getAndSet(false)
                 val scan = scanRequested.getAndSet(false)
                 val result = appCatching({ StorageError() }) {
-                    val restore = if (restored) AppResult.Success(Unit) else folders.restore()
-                    restored = true
+                    val restore = appCatching({ StorageError() }) {
+                        if (!restored) check(folders.restore() is AppResult.Success)
+                        restored = true
+                    }
                     val registration = registerSelections()
                     refresh.run(scan, restartStopped = restart || scan)
                     if (registration is AppResult.Failure) connections.reportError(registration.error)
@@ -145,8 +191,8 @@ internal class DesktopLibraryRuntime private constructor(
     private suspend fun registerSelections(): AppResult<Unit> {
         var result: AppResult<Unit> = AppResult.Success(Unit)
         while (true) {
-            val selection = selections.poll() ?: break
-            val connected = appCatching({ StorageError() }) { folders.connect(selection) }
+            val item = selections.poll() ?: break
+            val connected = item.register(folders)
             if (connected is AppResult.Failure) result = connected
         }
         return result
@@ -179,10 +225,17 @@ internal class DesktopLibraryRuntime private constructor(
         fun open(
             directory: Path,
             createDriver: (Path) -> DesktopProfileDriver = { DesktopProfileDriver() },
+        ): DesktopLibraryRuntime? = open(directory, SetupEnvironment(), createDriver)
+
+        fun open(
+            directory: Path,
+            environment: SetupEnvironment,
+            createDriver: (Path) -> DesktopProfileDriver = { DesktopProfileDriver() },
         ): DesktopLibraryRuntime? {
             val resources = Resources(DesktopProfileLock.tryAcquire(directory) ?: return null)
             var ready = false
             try {
+                val initial = SetupProgress(directory).open()
                 val driver = createDriver(directory).also { resources.driver = it }
                 val database = pixroostDatabaseBuilder(directory.toFile())
                     .applyPixroostDefaults(DefaultDispatcherProvider)
@@ -191,7 +244,7 @@ internal class DesktopLibraryRuntime private constructor(
                     .build().also { resources.database = it }
                 // Finish Room's lazy schema/WAL setup before any cancellable observer can trigger it.
                 runBlocking { database.useWriterConnection { Unit } }
-                val runtime = DesktopLibraryRuntime(directory, resources, database)
+                val runtime = DesktopLibraryRuntime(directory, initial, environment, resources, database)
                 runtime.start()
                 ready = true
                 return runtime

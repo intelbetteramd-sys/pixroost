@@ -12,7 +12,8 @@ internal class DesktopShell(
 ) {
     var visible by mutableStateOf(!startInTray)
         private set
-    private var trayAvailable = false
+    var trayAvailable by mutableStateOf(false)
+        private set
     var trayReady: () -> Boolean = { true }
     private var exiting = false
     var beforeHide: () -> Unit = {}
