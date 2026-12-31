@@ -14,7 +14,9 @@ import app.pixroost.desktop.DesktopConstants
 import app.pixroost.desktop.archive.ArchiveInspector
 import app.pixroost.desktop.archive.ArchiveStore
 import app.pixroost.desktop.archive.DesktopArchive
+import app.pixroost.desktop.firstrun.DesktopSetup
 import app.pixroost.desktop.firstrun.SetupStep
+import app.pixroost.desktop.firstrun.data.SetupFolders
 import app.pixroost.desktop.firstrun.data.SetupProgress
 import app.pixroost.desktop.startup.StartupInstallation
 import app.pixroost.desktop.video.DesktopVideo
@@ -28,6 +30,7 @@ import app.pixroost.feature.library.ui.LibraryFeedController
 import app.pixroost.feature.library.ui.LibraryPhotoController
 import app.pixroost.sources.previews.data.PreviewImageLoader
 import coil3.PlatformContext
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancelAndJoin
@@ -85,7 +88,12 @@ internal class DesktopLibraryRuntime private constructor(
         TimeZone.currentSystemDefault(),
     )
 
-    private val selections = ConcurrentLinkedQueue<DesktopFolderSources.Selection>()
+    private class Pending(
+        val selection: DesktopFolderSources.Selection,
+        val receipt: CompletableDeferred<Boolean>? = null,
+    )
+
+    private val selections = ConcurrentLinkedQueue<Pending>()
     private val requests = Channel<Unit>(Channel.CONFLATED)
     private val scanRequested = AtomicBoolean()
     private val restartWatchers = AtomicBoolean()
@@ -95,13 +103,32 @@ internal class DesktopLibraryRuntime private constructor(
     private val refresh = DesktopLibraryRefresh(connections, folders, watchers)
     val chooser = DesktopFolderChooser(
         capture = folders::capture,
-        onSelected = {
-            selections.add(it)
-            restartWatchers.set(true)
-            requests.trySend(Unit)
-        },
+        onSelected = { enqueue(Pending(it)) },
         onFailure = connections::reportError,
     )
+
+    val setup by lazy {
+        DesktopSetup(
+            workerScope,
+            initialStep,
+            SetupProgress(directory),
+            archive,
+            SetupFolders(folders, ::connectForSetup),
+            { startup },
+        )
+    }
+
+    private fun enqueue(item: Pending) {
+        selections.add(item)
+        restartWatchers.set(true)
+        if (!requests.trySend(Unit).isSuccess) item.receipt?.complete(false)
+    }
+
+    private suspend fun connectForSetup(selection: DesktopFolderSources.Selection): Boolean {
+        val receipt = CompletableDeferred<Boolean>()
+        enqueue(Pending(selection, receipt))
+        return receipt.await()
+    }
 
     private fun start() {
         workerScope.launch {
@@ -111,8 +138,10 @@ internal class DesktopLibraryRuntime private constructor(
                 val restart = restartWatchers.getAndSet(false)
                 val scan = scanRequested.getAndSet(false)
                 val result = appCatching({ StorageError() }) {
-                    val restore = if (restored) AppResult.Success(Unit) else folders.restore()
-                    restored = true
+                    val restore = appCatching({ StorageError() }) {
+                        if (!restored) check(folders.restore() is AppResult.Success)
+                        restored = true
+                    }
                     val registration = registerSelections()
                     refresh.run(scan, restartStopped = restart || scan)
                     if (registration is AppResult.Failure) connections.reportError(registration.error)
@@ -148,8 +177,9 @@ internal class DesktopLibraryRuntime private constructor(
     private suspend fun registerSelections(): AppResult<Unit> {
         var result: AppResult<Unit> = AppResult.Success(Unit)
         while (true) {
-            val selection = selections.poll() ?: break
-            val connected = appCatching({ StorageError() }) { folders.connect(selection) }
+            val item = selections.poll() ?: break
+            val connected = appCatching({ StorageError() }) { folders.connect(item.selection) }
+            item.receipt?.complete(connected is AppResult.Success)
             if (connected is AppResult.Failure) result = connected
         }
         return result

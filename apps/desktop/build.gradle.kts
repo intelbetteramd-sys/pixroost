@@ -9,6 +9,7 @@ plugins {
 
 dependencies {
     implementation(project(":shared:app"))
+    implementation(project(":shared:designsystem"))
     implementation(project(":shared:core"))
     implementation(project(":shared:database"))
     implementation(project(":shared:feature:library"))
